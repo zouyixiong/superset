@@ -440,7 +440,10 @@ LANGUAGES = {
 }
 # Turning off i18n by default as translation in most languages are
 # incomplete and not well maintained.
-LANGUAGES = {}
+LANGUAGES = {
+    "en": {"flag": "us", "name": "English"},
+    "zh": {"flag": "cn", "name": "Chinese"},
+}
 
 
 # Override the default d3 locale format
@@ -738,7 +741,7 @@ DEFAULT_FEATURE_FLAGS: dict[str, bool] = {
     # Enable Jinja templating in SQL queries
     # @lifecycle: stable
     # @category: runtime_config
-    "ENABLE_TEMPLATE_PROCESSING": False,
+    "ENABLE_TEMPLATE_PROCESSING": True,
     # Escape HTML in Markdown components (rather than rendering it)
     # @lifecycle: stable
     # @category: runtime_config
