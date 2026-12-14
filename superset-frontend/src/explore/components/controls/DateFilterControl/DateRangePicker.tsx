@@ -17,8 +17,8 @@
  * under the License.
  */
 import { RangePicker } from '@superset-ui/core/components/DatePicker';
-import { t } from '@superset-ui/core';
-import { css, styled } from '@apache-superset/core/ui';
+import { t } from '@apache-superset/core/translation';
+import { css, styled } from '@apache-superset/core/theme';
 import dayjs, { Dayjs } from 'dayjs';
 import quarterOfYear from 'dayjs/plugin/quarterOfYear';
 import { useState, useEffect } from 'react';

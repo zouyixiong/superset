@@ -119,7 +119,6 @@ function renderControlItems(
   controlItemsMap: ReturnType<typeof getControlItemsMap>,
 ) {
   return render(
-    // @ts-ignore
     <>
       {Object.values(controlItemsMap.controlItems).map(value => value.element)}
     </>,
@@ -226,12 +225,13 @@ describe('ColumnSelect filterValues behavior', () => {
       ...createProps(),
       formFilter: { filterType: 'filterType' },
     };
-    // @ts-ignore: bypass incomplete formFilter type for test
+    // @ts-expect-error: bypass incomplete formFilter type for test
     const element = getControlItemsMap(props).mainControlItems.groupby
       .element as React.ReactElement;
     render(element);
-    expect(screen.getByText('col1')).toBeInTheDocument();
-    expect(screen.getByText('col3')).toBeInTheDocument();
+    expect(screen.getByText('Display Column')).toBeInTheDocument();
+    expect(screen.getAllByText('col1')).toHaveLength(2);
+    expect(screen.getAllByText('col3')).toHaveLength(2);
     expect(screen.queryByText('col2')).not.toBeInTheDocument();
   });
 
@@ -241,7 +241,7 @@ describe('ColumnSelect filterValues behavior', () => {
       ...createProps(),
       formFilter: { filterType: 'filterType' },
     };
-    // @ts-ignore: bypass incomplete formFilter type for test
+    // @ts-expect-error: bypass incomplete formFilter type for test
     const element = getControlItemsMap(props).mainControlItems.groupby
       .element as React.ReactElement;
     render(element);

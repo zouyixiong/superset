@@ -19,7 +19,7 @@
 import { BootstrapData } from 'src/types/bootstrapTypes';
 import { DEFAULT_BOOTSTRAP_DATA, URL_PARAMS } from 'src/constants';
 import { getUrlParam } from 'src/utils/urlUtils';
-import type { Locale } from '@superset-ui/core';
+import type { Locale } from '@apache-superset/core/translation';
 
 let cachedBootstrapData: BootstrapData | null = null;
 

@@ -18,6 +18,7 @@
  */
 /* eslint-disable no-param-reassign */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { t } from '@apache-superset/core/translation';
 import {
   AppSection,
   DataMask,
@@ -26,11 +27,10 @@ import {
   getColumnLabel,
   JsonObject,
   finestTemporalGrainFormatter,
-  t,
-  tn,
 } from '@superset-ui/core';
-import { styled } from '@apache-superset/core/ui';
-import { GenericDataType } from '@apache-superset/core/api/core';
+import { tn } from '@apache-superset/core/translation';
+import { styled } from '@apache-superset/core/theme';
+import { GenericDataType } from '@apache-superset/core/common';
 import { debounce, isUndefined } from 'lodash';
 import { useImmerReducer } from 'use-immer';
 import {
@@ -158,7 +158,6 @@ export default function PluginFilterSelect(props: PluginFilterSelectProps) {
   );
   const [initialColtypeMap] = useState(coltypeMap);
   const [search, setSearch] = useState('');
-  const isChangedByUser = useRef(false);
   const prevDataRef = useRef(data ?? []);
   const [dataMask, dispatchDataMask] = useImmerReducer(reducer, {
     extraFormData: {},
@@ -280,8 +279,6 @@ export default function PluginFilterSelect(props: PluginFilterSelectProps) {
       } else {
         updateDataMask(values);
       }
-
-      isChangedByUser.current = true;
     },
     [updateDataMask, formData.nativeFilterId, clearAllTrigger],
   );
@@ -404,11 +401,17 @@ export default function PluginFilterSelect(props: PluginFilterSelectProps) {
           }
         } else if (remaining.length > 0) {
           updateDataMask(remaining);
+        } else if (!clearAllTrigger && defaultToFirstItem) {
+          const firstItem: SelectValue = groupby.map(
+            gb => data[0][gb],
+          ) as string[];
+          updateDataMask(firstItem?.[0] !== undefined ? firstItem : null);
+        } else if (!clearAllTrigger && formData?.defaultValue) {
+          updateDataMask(formData.defaultValue);
         } else {
           updateDataMask(null);
         }
         prevDataRef.current = data;
-        isChangedByUser.current = false;
         return;
       }
     }
@@ -449,9 +452,22 @@ export default function PluginFilterSelect(props: PluginFilterSelectProps) {
 
       if (mappedValue.length) {
         valueToApply = mappedValue;
-      }
-      if (mappedValue.length === 0 && data?.length > 0) {
-        valueToApply = null;
+      } else if (data?.length > 0) {
+        const currentValues = ensureIsArray(filterState.value);
+        if (currentValues.length > 0 && !clearAllTrigger && defaultToFirstItem) {
+          const firstItem: SelectValue = groupby.map(
+            gb => data[0][gb],
+          ) as string[];
+          valueToApply = firstItem?.[0] !== undefined ? firstItem : null;
+        } else if (
+          currentValues.length > 0 &&
+          !clearAllTrigger &&
+          formData?.defaultValue
+        ) {
+          valueToApply = formData.defaultValue;
+        } else {
+          valueToApply = null;
+        }
       }
     }
 
@@ -470,7 +486,6 @@ export default function PluginFilterSelect(props: PluginFilterSelectProps) {
 
     prevDataRef.current = data;
     hasInitializedRef.current = true;
-    isChangedByUser.current = false;
   }, [
     isDisabled,
     enableEmptyFilter,
@@ -558,9 +573,10 @@ export default function PluginFilterSelect(props: PluginFilterSelectProps) {
           <Select
             name={formData.nativeFilterId}
             allowClear
+            autoClearSearchValue
             allowNewOptions={!searchAllOptions && creatable !== false}
             allowSelectAll={!searchAllOptions}
-            value={filterState.value || []}
+            value={multiSelect ? filterState.value || [] : filterState.value}
             disabled={isDisabled}
             getPopupContainer={
               showOverflow
@@ -577,7 +593,7 @@ export default function PluginFilterSelect(props: PluginFilterSelectProps) {
             onFocus={setFocusedFilter}
             onMouseEnter={setHoveredFilter}
             onMouseLeave={unsetHoveredFilter}
-            // @ts-ignore
+            // @ts-expect-error
             onChange={handleChange}
             ref={inputRef}
             loading={isRefreshing}

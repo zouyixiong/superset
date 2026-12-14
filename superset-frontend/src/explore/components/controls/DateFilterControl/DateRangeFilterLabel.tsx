@@ -18,7 +18,7 @@
  */
 import { useState, useEffect, useRef } from 'react';
 import { NO_TIME_RANGE, fetchTimeRange } from '@superset-ui/core';
-import { css, styled } from '@apache-superset/core/ui';
+import { css, styled } from '@apache-superset/core/theme';
 import { Constants } from '@superset-ui/core/components';
 import ControlHeader from 'src/explore/components/ControlHeader';
 import { useDebouncedEffect } from 'src/explore/exploreUtils';
