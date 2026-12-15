@@ -18,10 +18,12 @@
  */
 
 import reducer, { getInitialDataMask } from './reducer';
+import { HYDRATE_DASHBOARD } from 'src/dashboard/actions/hydrate';
 import {
   SET_DATA_MASK_FOR_FILTER_CHANGES_COMPLETE,
   type SetDataMaskForFilterChangesComplete,
 } from './actions';
+import { serializeRelativeTimeRangePreset } from 'src/explore/components/controls/DateFilterControl/relativeTimeRange';
 import {
   type DataMaskStateWithId,
   type Filter,
@@ -115,4 +117,124 @@ test('when user edits a filter without changing targets, their selection is pres
   expect(result['NATIVE_FILTER-1']?.extraFormData?.time_range).toEqual(
     '1 year ago',
   );
+});
+
+test('resolves relative time filter defaults during dashboard hydration', () => {
+  jest.useFakeTimers();
+  jest.setSystemTime(new Date(2026, 11, 15, 10, 30, 0));
+
+  try {
+    const relativeValue = serializeRelativeTimeRangePreset('yesterday');
+    const filter = {
+      ...createFilter('NATIVE_FILTER-TIME-1'),
+      filterType: 'filter_time',
+      defaultDataMask: {
+        filterState: { value: relativeValue },
+        extraFormData: { time_range: relativeValue },
+      },
+    };
+
+    const result = reducer({}, {
+      type: HYDRATE_DASHBOARD,
+      data: {
+        dashboardInfo: {
+          metadata: {
+            native_filter_configuration: [filter],
+          },
+        },
+      },
+    } as Parameters<typeof reducer>[1]);
+
+    const resolvedRange =
+      '2026-12-14 00:00:00.000000 : 2026-12-14 23:59:59.999999';
+    expect(result[filter.id]?.filterState?.value).toBe(resolvedRange);
+    expect(result[filter.id]?.extraFormData?.time_range).toBe(resolvedRange);
+    expect(filter.defaultDataMask.filterState.value).toBe(relativeValue);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('keeps explicit loaded time filter values over relative defaults', () => {
+  const relativeValue = serializeRelativeTimeRangePreset('yesterday');
+  const filter = {
+    ...createFilter('NATIVE_FILTER-TIME-2'),
+    filterType: 'filter_time',
+    defaultDataMask: {
+      filterState: { value: relativeValue },
+      extraFormData: { time_range: relativeValue },
+    },
+  };
+  const loadedRange = '2026-01-01 00:00:00.000000 : 2026-01-02 23:59:59.999999';
+
+  const result = reducer({}, {
+    type: HYDRATE_DASHBOARD,
+    data: {
+      dashboardInfo: {
+        metadata: {
+          native_filter_configuration: [filter],
+        },
+      },
+      dataMask: {
+        [filter.id]: {
+          id: filter.id,
+          filterState: { value: loadedRange },
+          extraFormData: { time_range: loadedRange },
+        },
+      },
+    },
+  } as Parameters<typeof reducer>[1]);
+
+  expect(result[filter.id]?.filterState?.value).toBe(loadedRange);
+  expect(result[filter.id]?.extraFormData?.time_range).toBe(loadedRange);
+});
+
+test('does not resolve relative-prefixed values for non-time filters', () => {
+  const filter = {
+    ...createFilter('NATIVE_FILTER-SELECT-1'),
+    defaultDataMask: {
+      filterState: { value: 'relative:yesterday' },
+      extraFormData: { filters: [] },
+    },
+  };
+
+  const result = reducer({}, {
+    type: HYDRATE_DASHBOARD,
+    data: {
+      dashboardInfo: {
+        metadata: {
+          native_filter_configuration: [filter],
+        },
+      },
+    },
+  } as Parameters<typeof reducer>[1]);
+
+  expect(result[filter.id]?.filterState?.value).toBe('relative:yesterday');
+  expect(result[filter.id]?.extraFormData?.time_range).toBeUndefined();
+});
+
+test('fills missing time range extra data from the saved time filter value', () => {
+  const value = '2026-12-14 00:00:00.000000 : 2026-12-14 23:59:59.999999';
+  const filter = {
+    ...createFilter('NATIVE_FILTER-TIME-3'),
+    filterType: 'filter_time',
+    defaultDataMask: {
+      filterState: { value },
+      extraFormData: {},
+    },
+  };
+
+  const result = reducer({}, {
+    type: HYDRATE_DASHBOARD,
+    data: {
+      dashboardInfo: {
+        metadata: {
+          native_filter_configuration: [filter],
+        },
+      },
+    },
+  } as Parameters<typeof reducer>[1]);
+
+  expect(result[filter.id]?.filterState?.value).toBe(value);
+  expect(result[filter.id]?.extraFormData?.time_range).toBe(value);
 });

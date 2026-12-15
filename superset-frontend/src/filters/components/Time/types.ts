@@ -18,6 +18,7 @@
  */
 import { RefObject } from 'react';
 import {
+  AppSection,
   Behavior,
   DataRecord,
   FilterState,
@@ -40,6 +41,7 @@ export type PluginFilterTimeProps = PluginFilterStylesProps & {
   filterState: FilterState;
   inputRef: RefObject<HTMLInputElement>;
   isOverflowingFilterBar?: boolean;
+  appSection?: AppSection;
 } & PluginFilterHooks;
 
 export const DEFAULT_FORM_DATA: PluginFilterTimeCustomizeProps = {

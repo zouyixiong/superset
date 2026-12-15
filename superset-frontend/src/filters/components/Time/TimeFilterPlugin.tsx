@@ -16,9 +16,13 @@
  * specific language governing permissions and limitations
  * under the License.
  */
-import { NO_TIME_RANGE, getExtensionsRegistry } from '@superset-ui/core';
+import {
+  AppSection,
+  NO_TIME_RANGE,
+  getExtensionsRegistry,
+} from '@superset-ui/core';
 import { styled } from '@apache-superset/core/theme';
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import DateFilterControl from 'src/explore/components/controls/DateFilterControl';
 import { PluginFilterTimeProps } from './types';
 import { FilterPluginStyle } from '../common';
@@ -80,6 +84,7 @@ export default function TimeFilterPlugin(props: PluginFilterTimeProps) {
     filterState,
     inputRef,
     isOverflowingFilterBar = false,
+    appSection,
   } = props;
   const extensionsRegistry = getExtensionsRegistry();
 
@@ -105,9 +110,15 @@ export default function TimeFilterPlugin(props: PluginFilterTimeProps) {
     [setDataMask],
   );
 
+  const previousFilterStateValueRef = useRef(filterState.value);
+
   useEffect(() => {
+    if (previousFilterStateValueRef.current === filterState.value) {
+      return;
+    }
+    previousFilterStateValueRef.current = filterState.value;
     handleTimeRangeChange(filterState.value);
-  }, [filterState.value]);
+  }, [filterState.value, handleTimeRangeChange]);
 
   return props.formData?.inView ? (
     <TimeFilterStyles width={width} height={height}>
@@ -131,6 +142,7 @@ export default function TimeFilterPlugin(props: PluginFilterTimeProps) {
             unsetFocusedFilter();
           }}
           isOverflowingFilterBar={isOverflowingFilterBar}
+          preserveRelativePresets={appSection === AppSection.FilterConfigModal}
         />
       </ControlContainer>
     </TimeFilterStyles>

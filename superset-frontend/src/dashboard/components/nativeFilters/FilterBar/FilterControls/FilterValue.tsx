@@ -474,7 +474,7 @@ const FilterValue: FC<FilterValueProps> = ({
       orientation={orientation}
       overflow={overflow}
     >
-      {isLoading ? (
+      {isLoading || !formData.inView ? (
         <Flex align="center">
           <Loading position="inline" size="s" muted />
           {hasDepsFilterValue

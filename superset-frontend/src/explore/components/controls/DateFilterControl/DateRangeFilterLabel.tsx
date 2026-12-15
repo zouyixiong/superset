@@ -16,7 +16,7 @@
  * specific language governing permissions and limitations
  * under the License.
  */
-import { useState, useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { NO_TIME_RANGE, fetchTimeRange } from '@superset-ui/core';
 import { css, styled } from '@apache-superset/core/theme';
 import { Constants } from '@superset-ui/core/components';
@@ -24,13 +24,16 @@ import ControlHeader from 'src/explore/components/ControlHeader';
 import { useDebouncedEffect } from 'src/explore/exploreUtils';
 import { noOp } from 'src/utils/common';
 import DateRangePicker, { tDateRange } from './DateRangePicker';
+import {
+  formatTimeRange,
+  getRelativeTimeRangePreset,
+  serializeRelativeTimeRangePreset,
+  TimeRangePreset,
+} from './relativeTimeRange';
 
 import { DateFilterControlProps } from './types';
 import { useDefaultTimeFilter } from './utils';
 import dayjs from 'dayjs';
-import quarterOfYear from 'dayjs/plugin/quarterOfYear';
-
-dayjs.extend(quarterOfYear);
 
 const ContentStyleWrapper = styled.div`
   ${({ theme }) => css`
@@ -42,64 +45,64 @@ const ContentStyleWrapper = styled.div`
   `}
 `;
 
+const getDefaultDateRange = (): tDateRange => {
+  const yesterday = dayjs().subtract(1, 'day');
+  return [yesterday.startOf('day'), yesterday.endOf('day')];
+};
+
+const parseTimeRangeValue = (
+  timeRangeValue: string | undefined,
+): tDateRange | null => {
+  if (!timeRangeValue || timeRangeValue === NO_TIME_RANGE) {
+    return null;
+  }
+
+  const preset = getRelativeTimeRangePreset(timeRangeValue);
+  if (preset) {
+    return preset.resolve(dayjs());
+  }
+
+  if (timeRangeValue.includes(' : ')) {
+    const [start, end] = timeRangeValue.split(' : ');
+    const startDate = dayjs(start);
+    const endDate = dayjs(end);
+
+    if (startDate.isValid() && endDate.isValid()) {
+      return [startDate, endDate];
+    }
+  }
+
+  return null;
+};
+
 export default function DateFilterLabel(props: DateFilterControlProps) {
-  const { onChange, onClosePopover = noOp } = props;
+  const {
+    onChange,
+    onClosePopover = noOp,
+    preserveRelativePresets = false,
+  } = props;
   const defaultTimeFilter = useDefaultTimeFilter();
 
   const value = props.value ?? defaultTimeFilter;
+  const relativePreset = getRelativeTimeRangePreset(value);
 
-  // 设置默认值为昨天
   const [timeRangeValue, setTimeRangeValue] = useState<tDateRange | null>(
-    () => {
-      if (value && value !== NO_TIME_RANGE && value.includes(' : ')) {
-        const [start, end] = value.split(' : ');
-        const startDate = dayjs(start);
-        const endDate = dayjs(end);
-
-        if (startDate.isValid() && endDate.isValid()) {
-          return [startDate, endDate];
-        }
-      }
-      // 默认值为昨天
-      const yesterday = dayjs().subtract(1, 'day');
-      return [yesterday, yesterday];
-    },
+    () => parseTimeRangeValue(value) ?? getDefaultDateRange(),
   );
-  // 使用ref跟踪是否是初始渲染
-  const isInitialMount = useRef(true);
+  const previousValueRef = useRef(value);
 
-  const updateTimeRange = (range?: tDateRange) => {
-    setTimeout(() => {
-      if (!range) {
-        setTimeRangeValue(null);
-      } else {
-        const [startDate, endDate] = range;
-        setTimeRangeValue([startDate, endDate]);
-      }
-    }, 0);
-  };
-
-  // 解析时间范围字符串为日期范围
   useEffect(() => {
-    if (isInitialMount.current) {
-      isInitialMount.current = false;
-      if (value && value !== NO_TIME_RANGE && value.includes(' : ')) {
-        const [start, end] = value.split(' : ');
-        const startDate = dayjs(start);
-        const endDate = dayjs(end);
-
-        if (startDate.isValid() && endDate.isValid()) {
-          // 使用setTimeout确保状态更新不会在effect同步执行
-          updateTimeRange([startDate, endDate]);
-        } else {
-          updateTimeRange();
-        }
-      } else {
-        // 如果没有提供值，则默认为昨天
-        const yesterday = dayjs().subtract(1, 'day');
-        updateTimeRange([yesterday, yesterday]);
-      }
+    const parsedValue = parseTimeRangeValue(value);
+    if (parsedValue) {
+      setTimeRangeValue(parsedValue);
+    } else if (
+      previousValueRef.current !== value &&
+      previousValueRef.current &&
+      previousValueRef.current !== NO_TIME_RANGE
+    ) {
+      setTimeRangeValue(null);
     }
+    previousValueRef.current = value;
   }, [value]);
 
   useDebouncedEffect(
@@ -117,16 +120,25 @@ export default function DateFilterLabel(props: DateFilterControlProps) {
 
   const handleDateRangeChange = (dates: tDateRange | null) => {
     setTimeRangeValue(dates);
-    // 日期选择后直接触发 onSave
     setTimeout(() => {
       if (dates) {
-        const [start, end] = dates;
-        const formattedStart = start.format('YYYY-MM-DD HH:mm:ss.000000');
-        const formattedEnd = end.format('YYYY-MM-DD HH:mm:ss.999999');
-        onChange(`${formattedStart} : ${formattedEnd}`);
+        onChange(formatTimeRange(dates));
       } else {
         onChange(NO_TIME_RANGE);
       }
+      onClosePopover();
+    }, 0);
+  };
+
+  const handlePresetSelect = (preset: TimeRangePreset) => {
+    const resolvedPreset = preset.resolve(dayjs());
+    setTimeRangeValue(resolvedPreset);
+    setTimeout(() => {
+      onChange(
+        preserveRelativePresets
+          ? serializeRelativeTimeRangePreset(preset.key)
+          : formatTimeRange(resolvedPreset),
+      );
       onClosePopover();
     }, 0);
   };
@@ -137,7 +149,11 @@ export default function DateFilterLabel(props: DateFilterControlProps) {
       <ContentStyleWrapper>
         <DateRangePicker
           value={timeRangeValue}
+          presetLabel={
+            preserveRelativePresets ? (relativePreset?.label ?? null) : null
+          }
           onChange={handleDateRangeChange}
+          onPresetSelect={handlePresetSelect}
         />
       </ContentStyleWrapper>
     </>

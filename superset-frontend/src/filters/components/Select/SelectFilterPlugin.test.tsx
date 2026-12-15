@@ -1249,3 +1249,85 @@ test('resets dependent filter to first item when value does not exist in data', 
     );
   });
 });
+
+test('defaults to the first display value without including the bind column', async () => {
+  const setDataMask = jest.fn();
+  const testProps = {
+    ...selectMultipleProps,
+    formData: {
+      ...selectMultipleProps.formData,
+      groupby: ['storeName', 'storeId'],
+      defaultToFirstItem: true,
+      multiSelect: false,
+      defaultValue: null,
+    },
+    filterState: {},
+    queriesData: [
+      {
+        rowcount: 2,
+        colnames: ['storeName', 'storeId'],
+        coltypes: [1, 1],
+        data: [
+          {
+            storeName: '七台河桃山米华新玛特体验店',
+            storeId: '6af13d8e8711da86563bea03',
+          },
+          {
+            storeName: '另一家门店',
+            storeId: 'another-store-id',
+          },
+        ],
+        applied_filters: [],
+        rejected_filters: [],
+      },
+    ],
+  };
+
+  render(
+    // @ts-expect-error
+    <SelectFilterPlugin
+      // @ts-expect-error
+      {...transformProps(testProps)}
+      setDataMask={setDataMask}
+      showOverflow={false}
+    />,
+    {
+      useRedux: true,
+      initialState: {
+        nativeFilters: {
+          filters: {
+            'test-filter': {
+              name: '门店',
+            },
+          },
+        },
+        dataMask: {
+          'test-filter': {
+            id: 'test-filter',
+            extraFormData: {},
+            filterState: {},
+          },
+        },
+      },
+    },
+  );
+
+  await waitFor(() => {
+    expect(setDataMask).toHaveBeenCalledWith({
+      extraFormData: {
+        filters: [
+          {
+            col: 'storeName',
+            op: 'IN',
+            val: ['七台河桃山米华新玛特体验店'],
+          },
+        ],
+      },
+      filterState: {
+        value: ['七台河桃山米华新玛特体验店'],
+        label: '七台河桃山米华新玛特体验店',
+        excludeFilterValues: true,
+      },
+    });
+  });
+});

@@ -113,4 +113,5 @@ export interface DateFilterControlProps {
   onOpenPopover?: () => void;
   onClosePopover?: () => void;
   isOverflowingFilterBar?: boolean;
+  preserveRelativePresets?: boolean;
 }

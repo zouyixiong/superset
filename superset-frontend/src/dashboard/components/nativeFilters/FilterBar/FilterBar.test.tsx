@@ -32,6 +32,7 @@ import { FILTER_BAR_TEST_ID } from './utils';
 import FilterBar from '.';
 import { FILTERS_CONFIG_MODAL_TEST_ID } from '../FiltersConfigModal/FiltersConfigModal';
 import * as dataMaskActions from 'src/dataMask/actions';
+import { resolveRelativeTimeRangeValue } from 'src/explore/components/controls/DateFilterControl/relativeTimeRange';
 
 jest.useFakeTimers();
 
@@ -469,6 +470,246 @@ test('FilterBar renders correctly when filter has complete extraFormData', async
   });
 
   expect(screen.getByTestId(getTestId('filter-icon'))).toBeInTheDocument();
+});
+
+test('FilterBar keeps Apply disabled when a select filter hydrates with an applied value', async () => {
+  const filterId = 'NATIVE_FILTER-select-initialized';
+  const updateDataMaskSpy = jest.spyOn(dataMaskActions, 'updateDataMask');
+  fetchMock.post('glob:*/api/v1/chart/data', {
+    result: [{ data: [{ test_column: 'East' }, { test_column: 'West' }] }],
+  });
+  const filter = createFilter({
+    id: filterId,
+    name: 'Region',
+    requiredFirst: true,
+    controlValues: {
+      enableEmptyFilter: true,
+      defaultToFirstItem: true,
+    },
+    defaultDataMask: {
+      filterState: { value: ['East'] },
+      extraFormData: {
+        filters: [{ col: 'test_column', op: 'IN', val: ['East'] }],
+      },
+    },
+  });
+  const dataMask = createDataMask(filterId, ['East'], {
+    filters: [{ col: 'test_column', op: 'IN', val: ['East'] }],
+  });
+  const state = createStateWithFilter(filter, dataMask, {
+    filterBarOrientation: FilterBarOrientation.Vertical,
+  });
+
+  renderFilterBar(createOpenedBarProps(), state);
+
+  await act(async () => {
+    jest.advanceTimersByTime(1000);
+  });
+
+  expect(screen.getByTestId(getTestId('apply-button'))).toBeDisabled();
+  expect(updateDataMaskSpy).not.toHaveBeenCalled();
+
+  userEvent.click(screen.getByRole('combobox'));
+  userEvent.click(screen.getByTitle('West'));
+
+  expect(screen.getByTestId(getTestId('apply-button'))).toBeEnabled();
+  updateDataMaskSpy.mockRestore();
+});
+
+test('FilterBar keeps Apply disabled when a requiredFirst select resets to the first valid value', async () => {
+  const filterId = 'NATIVE_FILTER-select-resets-first';
+  const updateDataMaskSpy = jest.spyOn(dataMaskActions, 'updateDataMask');
+  fetchMock.post('glob:*/api/v1/chart/data', {
+    result: [{ data: [{ test_column: 'East' }, { test_column: 'West' }] }],
+  });
+  const filter = createFilter({
+    id: filterId,
+    name: 'Region',
+    requiredFirst: true,
+    controlValues: {
+      enableEmptyFilter: true,
+      defaultToFirstItem: true,
+    },
+    defaultDataMask: {
+      filterState: { value: ['Locked'] },
+      extraFormData: {
+        filters: [{ col: 'test_column', op: 'IN', val: ['Locked'] }],
+      },
+    },
+  });
+  const dataMask = createDataMask(filterId, ['Locked'], {
+    filters: [{ col: 'test_column', op: 'IN', val: ['Locked'] }],
+  });
+  const state = createStateWithFilter(filter, dataMask, {
+    filterBarOrientation: FilterBarOrientation.Vertical,
+  });
+
+  renderFilterBar(createOpenedBarProps(), state);
+
+  await act(async () => {
+    jest.advanceTimersByTime(0);
+  });
+  await act(async () => {
+    jest.advanceTimersByTime(1000);
+  });
+
+  expect(screen.getByText('Region')).toBeInTheDocument();
+  expect(screen.getByRole('combobox')).toBeInTheDocument();
+  expect(screen.getByTestId(getTestId('apply-button'))).toBeDisabled();
+  expect(updateDataMaskSpy).toHaveBeenCalledWith(
+    filterId,
+    expect.objectContaining({
+      extraFormData: {
+        filters: [{ col: 'test_column', op: 'IN', val: ['East'] }],
+      },
+      filterState: expect.objectContaining({
+        value: ['East'],
+      }),
+    }),
+  );
+  updateDataMaskSpy.mockRestore();
+});
+
+test('does not auto-apply the first change to a requiredFirst time filter', async () => {
+  const filterId = 'NATIVE_FILTER-required-first-time';
+  const initialRange =
+    '2000-01-01 00:00:00.000000 : 2000-01-01 23:59:59.999999';
+  const updateDataMaskSpy = jest.spyOn(dataMaskActions, 'updateDataMask');
+  const filter = createFilter({
+    id: filterId,
+    name: 'Time',
+    filterType: 'filter_time',
+    targets: [{}],
+    requiredFirst: true,
+    defaultDataMask: {
+      filterState: { value: initialRange },
+      extraFormData: { time_range: initialRange },
+    },
+  });
+  const dataMask = createDataMask(filterId, initialRange, {
+    time_range: initialRange,
+  });
+  const state = createStateWithFilter(filter, dataMask, {
+    filterBarOrientation: FilterBarOrientation.Vertical,
+  });
+
+  renderFilterBar(createOpenedBarProps(), state);
+
+  await act(async () => {
+    jest.advanceTimersByTime(50);
+  });
+
+  expect(screen.getByTestId(getTestId('apply-button'))).toBeDisabled();
+  userEvent.click(screen.getByText('2000-01-01 ~ 2000-01-01'));
+  userEvent.click(screen.getByText('Today'));
+
+  await act(async () => {
+    jest.advanceTimersByTime(1);
+  });
+
+  expect(updateDataMaskSpy).not.toHaveBeenCalled();
+  expect(screen.getByTestId(getTestId('apply-button'))).toBeEnabled();
+  updateDataMaskSpy.mockRestore();
+});
+
+test('Clear All restores the default value for a required time filter', async () => {
+  const filterId = 'NATIVE_FILTER-required-time-clear';
+  const relativeDefault = 'relative:last7Days';
+  const defaultRange = resolveRelativeTimeRangeValue(relativeDefault)!;
+  const defaultDisplay = defaultRange
+    .split(' : ')
+    .map(part => part.slice(0, 10))
+    .join(' ~ ');
+  const currentRange =
+    '2026-12-15 00:00:00.000000 : 2026-12-15 23:59:59.999999';
+  const updateDataMaskSpy = jest.spyOn(dataMaskActions, 'updateDataMask');
+  const filter = createFilter({
+    id: filterId,
+    name: 'Time',
+    filterType: 'filter_time',
+    targets: [{}],
+    requiredFirst: true,
+    controlValues: { enableEmptyFilter: true },
+    defaultDataMask: {
+      filterState: { value: relativeDefault },
+      extraFormData: { time_range: relativeDefault },
+    },
+  });
+  const dataMask = createDataMask(filterId, currentRange, {
+    time_range: currentRange,
+  });
+  const state = createStateWithFilter(filter, dataMask, {
+    filterBarOrientation: FilterBarOrientation.Vertical,
+  });
+
+  renderFilterBar(createOpenedBarProps(), state);
+
+  await act(async () => {
+    jest.advanceTimersByTime(50);
+  });
+
+  expect(screen.getByText('2026-12-15 ~ 2026-12-15')).toBeInTheDocument();
+  userEvent.click(screen.getByTestId(getTestId('clear-button')));
+
+  await act(async () => {
+    jest.advanceTimersByTime(1);
+  });
+
+  expect(screen.getByText(defaultDisplay)).toBeInTheDocument();
+  expect(updateDataMaskSpy).toHaveBeenCalledWith(
+    filterId,
+    expect.objectContaining({
+      extraFormData: { time_range: defaultRange },
+      filterState: expect.objectContaining({ value: defaultRange }),
+    }),
+  );
+  updateDataMaskSpy.mockRestore();
+});
+
+test('FilterBar auto-applies the first value for a requiredFirst select without an applied value', async () => {
+  const filterId = 'NATIVE_FILTER-select-required-first';
+  const updateDataMaskSpy = jest.spyOn(dataMaskActions, 'updateDataMask');
+  fetchMock.post('glob:*/api/v1/chart/data', {
+    result: [{ data: [{ test_column: 'East' }, { test_column: 'West' }] }],
+  });
+  const filter = createFilter({
+    id: filterId,
+    name: 'Region',
+    requiredFirst: true,
+    controlValues: {
+      enableEmptyFilter: true,
+      defaultToFirstItem: true,
+    },
+  });
+  const dataMask = createDataMask(filterId, undefined, {});
+  const state = createStateWithFilter(filter, dataMask, {
+    filterBarOrientation: FilterBarOrientation.Vertical,
+  });
+
+  renderFilterBar(createOpenedBarProps(), state);
+
+  await act(async () => {
+    jest.advanceTimersByTime(0);
+  });
+  await act(async () => {
+    jest.advanceTimersByTime(1000);
+  });
+
+  expect(screen.getByTestId(getTestId('apply-button'))).toBeDisabled();
+  expect(updateDataMaskSpy).toHaveBeenCalledWith(
+    filterId,
+    expect.objectContaining({
+      extraFormData: {
+        filters: [{ col: 'test_column', op: 'IN', val: ['East'] }],
+      },
+      filterState: expect.objectContaining({
+        value: ['East'],
+        label: 'East',
+        excludeFilterValues: true,
+      }),
+    }),
+  );
+  updateDataMaskSpy.mockRestore();
 });
 
 test('handleClearAll dispatches updateDataMask with value undefined for filter_select', async () => {

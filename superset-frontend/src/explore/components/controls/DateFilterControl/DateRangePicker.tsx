@@ -19,11 +19,14 @@
 import { RangePicker } from '@superset-ui/core/components/DatePicker';
 import { t } from '@apache-superset/core/translation';
 import { css, styled } from '@apache-superset/core/theme';
-import dayjs, { Dayjs } from 'dayjs';
-import quarterOfYear from 'dayjs/plugin/quarterOfYear';
+import dayjs from 'dayjs';
 import { useState, useEffect } from 'react';
-
-dayjs.extend(quarterOfYear);
+import {
+  getTimeRangePresets,
+  TimeRange,
+  TimeRangePreset,
+  resolveTimeRangePresetKey,
+} from './relativeTimeRange';
 
 const ContentStyleWrapper = styled.div`
   ${({ theme }) => css`
@@ -60,115 +63,34 @@ const ContentStyleWrapper = styled.div`
   `}
 `;
 
-export type tDateRange = [Dayjs, Dayjs];
+export type tDateRange = TimeRange;
 
 type DateRangePickerProps = {
   value?: tDateRange | null;
+  presetLabel?: string | null;
   onChange?: (dates: tDateRange | null) => void;
+  onPresetSelect?: (preset: TimeRangePreset) => void;
 };
 
-// 预设快捷选项
-// 用 const presetShortcuts = [...] 定义，可能导致翻译还没初始化好，翻译就失效了
-function getPresetShortcuts() {
-  return [
-    {
-      key: 'today',
-      label: t('Today'),
-      value: [dayjs().startOf('day'), dayjs().endOf('day')] as tDateRange,
-    },
-    {
-      key: 'yesterday',
-      label: t('Yesterday'),
-      value: [
-        dayjs().subtract(1, 'day').startOf('day'),
-        dayjs().subtract(1, 'day').endOf('day'),
-      ] as tDateRange,
-    },
-    {
-      key: 'dayBeforeYesterday',
-      label: t('Day before Yesterday'),
-      value: [
-        dayjs().subtract(2, 'day').startOf('day'),
-        dayjs().subtract(2, 'day').endOf('day'),
-      ] as tDateRange,
-    },
-    {
-      key: 'last7Days',
-      label: t('Last 7 Days'),
-      value: [
-        dayjs().subtract(7, 'day').startOf('day'),
-        dayjs().endOf('day'),
-      ] as tDateRange,
-    },
-    {
-      key: 'thisWeek',
-      label: t('This week'),
-      value: [dayjs().startOf('week'), dayjs().endOf('day')] as tDateRange,
-    },
-    {
-      key: 'lastWeek',
-      label: t('Last week'),
-      value: [
-        dayjs().subtract(1, 'week').startOf('week'),
-        dayjs().subtract(1, 'week').endOf('week'),
-      ] as tDateRange,
-    },
-    {
-      key: 'thisMonth',
-      label: t('This month'),
-      value: [dayjs().startOf('month'), dayjs().endOf('day')] as tDateRange,
-    },
-    {
-      key: 'lastMonth',
-      label: t('Last month'),
-      value: [
-        dayjs().subtract(1, 'month').startOf('month'),
-        dayjs().subtract(1, 'month').endOf('month'),
-      ] as tDateRange,
-    },
-    {
-      key: 'thisQuarter',
-      label: t('This quarter'),
-      value: [dayjs().startOf('quarter'), dayjs().endOf('day')] as tDateRange,
-    },
-    {
-      key: 'lastQuarter',
-      label: t('Last quarter'),
-      value: [
-        dayjs().subtract(1, 'quarter').startOf('quarter'),
-        dayjs().subtract(1, 'quarter').endOf('quarter'),
-      ] as tDateRange,
-    },
-  ];
-}
-
 export function getTimeRangeByKey(key: string = '') {
-  if (!key) {
-    return null;
-  }
-
-  const timerange = key.toLowerCase();
-  const shortcuts = getPresetShortcuts().filter(
-    shortcut => shortcut.key.toLowerCase() === timerange,
-  );
-  if (shortcuts.length > 0) {
-    const [start, end] = shortcuts[0].value;
-    const formattedStart = start.format('YYYY-MM-DD HH:mm:ss.000000');
-    const formattedEnd = end.format('YYYY-MM-DD HH:mm:ss.999999');
-    return `${formattedStart} : ${formattedEnd}`;
-  }
-  return null;
+  return key ? resolveTimeRangePresetKey(key) : null;
 }
 
 export default function DateRangePicker({
   value,
+  presetLabel,
   onChange,
+  onPresetSelect,
 }: DateRangePickerProps) {
   const [isMobile, setIsMobile] = useState(false);
   const [showCustomPicker, setShowCustomPicker] = useState(false);
   const [tempValue, setTempValue] = useState<tDateRange | undefined>(
     value ? [...value] : undefined,
   );
+
+  useEffect(() => {
+    setTempValue(value ? [...value] : undefined);
+  }, [value]);
 
   // 检测是否为移动端
   useEffect(() => {
@@ -187,10 +109,14 @@ export default function DateRangePicker({
     };
   }, []);
 
-  // 应用预设值
-  const handlePresetSelect = (presetValue: tDateRange) => {
-    onChange?.(presetValue);
-    setTempValue(presetValue);
+  const handlePresetSelect = (preset: TimeRangePreset) => {
+    const resolvedPreset = preset.resolve(dayjs());
+    setTempValue(resolvedPreset);
+    if (onPresetSelect) {
+      onPresetSelect(preset);
+    } else {
+      onChange?.(resolvedPreset);
+    }
     setShowCustomPicker(false);
   };
 
@@ -206,9 +132,11 @@ export default function DateRangePicker({
     setShowCustomPicker(false);
   };
 
-  const displayValue = value
-    ? `${value[0].format('YYYY-MM-DD')} ~ ${value[1].format('YYYY-MM-DD')}`
-    : t('Select date range');
+  const displayValue =
+    presetLabel ||
+    (value
+      ? `${value[0].format('YYYY-MM-DD')} ~ ${value[1].format('YYYY-MM-DD')}`
+      : t('Select date range'));
 
   return (
     <ContentStyleWrapper>
@@ -222,11 +150,11 @@ export default function DateRangePicker({
         {showCustomPicker && (
           <div className="pop-div">
             <div className="preset-shortcuts">
-              {getPresetShortcuts().map((shortcut, index) => (
+              {getTimeRangePresets().map(shortcut => (
                 <div
                   className="preset-shortcut"
-                  key={index}
-                  onClick={() => handlePresetSelect(shortcut.value)}
+                  key={shortcut.key}
+                  onClick={() => handlePresetSelect(shortcut)}
                 >
                   {shortcut.label}
                 </div>

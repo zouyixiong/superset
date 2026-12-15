@@ -39,6 +39,7 @@ import {
 import { styled, useTheme, css } from '@apache-superset/core/theme';
 import { GenericDataType } from '@apache-superset/core/common';
 import { debounce, isEqual } from 'lodash';
+import dayjs from 'dayjs';
 import {
   forwardRef,
   useCallback,
@@ -83,6 +84,7 @@ import type AdhocFilterClass from 'src/explore/components/controls/FilterControl
 import { waitForAsyncData } from 'src/middleware/asyncEvent';
 import { SingleValueType } from 'src/filters/components/Range/SingleValueType';
 import { RangeDisplayMode } from 'src/filters/components/Range/types';
+import { resolveExtraFormDataRelativeTimeRange } from 'src/explore/components/controls/DateFilterControl/relativeTimeRange';
 import {
   getFormData,
   mergeExtraFormData,
@@ -460,8 +462,12 @@ const FiltersConfigForm = (
   // to extract the available values to the filter
   let dependenciesDefaultValues = {};
   if (dependencies && dependencies.length > 0 && filters) {
+    const referenceDate = dayjs();
     dependencies.forEach(dependency => {
-      const extraFormData = filters[dependency]?.defaultDataMask?.extraFormData;
+      const extraFormData = resolveExtraFormDataRelativeTimeRange(
+        filters[dependency]?.defaultDataMask?.extraFormData,
+        referenceDate,
+      );
       dependenciesDefaultValues = mergeExtraFormData(
         dependenciesDefaultValues,
         extraFormData,

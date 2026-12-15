@@ -31,6 +31,7 @@ export default function transformProps(chartProps: ChartProps) {
     filterState,
     inputRef,
     displaySettings,
+    appSection,
   } = chartProps;
   const {
     setDataMask = noOp,
@@ -61,5 +62,6 @@ export default function transformProps(chartProps: ChartProps) {
     inputRef,
     filterBarOrientation: displaySettings?.filterBarOrientation,
     isOverflowingFilterBar: displaySettings?.isOverflowingFilterBar,
+    appSection,
   };
 }

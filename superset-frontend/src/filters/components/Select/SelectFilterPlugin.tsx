@@ -111,6 +111,14 @@ const StyledSpace = styled(Space)<{
 // Keep track of orientation changes outside component with filter ID
 const orientationMap = new Map<string, FilterBarOrientation>();
 
+const getFirstItem = (
+  data: PluginFilterSelectProps['data'],
+  col?: string,
+): SelectValue => {
+  const firstValue = col ? data?.[0]?.[col] : undefined;
+  return firstValue !== undefined ? ([firstValue] as SelectValue) : null;
+};
+
 export default function PluginFilterSelect(props: PluginFilterSelectProps) {
   const {
     coltypeMap,
@@ -402,10 +410,7 @@ export default function PluginFilterSelect(props: PluginFilterSelectProps) {
         } else if (remaining.length > 0) {
           updateDataMask(remaining);
         } else if (!clearAllTrigger && defaultToFirstItem) {
-          const firstItem: SelectValue = groupby.map(
-            gb => data[0][gb],
-          ) as string[];
-          updateDataMask(firstItem?.[0] !== undefined ? firstItem : null);
+          updateDataMask(getFirstItem(data, col));
         } else if (!clearAllTrigger && formData?.defaultValue) {
           updateDataMask(formData.defaultValue);
         } else {
@@ -454,11 +459,12 @@ export default function PluginFilterSelect(props: PluginFilterSelectProps) {
         valueToApply = mappedValue;
       } else if (data?.length > 0) {
         const currentValues = ensureIsArray(filterState.value);
-        if (currentValues.length > 0 && !clearAllTrigger && defaultToFirstItem) {
-          const firstItem: SelectValue = groupby.map(
-            gb => data[0][gb],
-          ) as string[];
-          valueToApply = firstItem?.[0] !== undefined ? firstItem : null;
+        if (
+          currentValues.length > 0 &&
+          !clearAllTrigger &&
+          defaultToFirstItem
+        ) {
+          valueToApply = getFirstItem(data, col);
         } else if (
           currentValues.length > 0 &&
           !clearAllTrigger &&
@@ -475,7 +481,7 @@ export default function PluginFilterSelect(props: PluginFilterSelectProps) {
       updateDataMask(valueToApply);
     } else if (!clearAllTrigger && data?.length > 0) {
       if (defaultToFirstItem) {
-        const firstItem: SelectValue = groupby.map(gb => data[0][gb]) as string[];
+        const firstItem = getFirstItem(data, col);
         if (firstItem?.[0] !== undefined) {
           updateDataMask(firstItem);
         }

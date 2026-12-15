@@ -30,7 +30,9 @@ import {
   FilterState,
   ExtraFormData,
   ChartCustomization,
+  NO_TIME_RANGE,
 } from '@superset-ui/core';
+import dayjs, { type Dayjs } from 'dayjs';
 import {
   NATIVE_FILTER_PREFIX,
   isChartCustomization,
@@ -54,7 +56,10 @@ import {
   UPDATE_DATA_MASK,
 } from './actions';
 import { areObjectsEqual } from '../reduxUtils';
-import { getTimeRangeByKey } from 'src/explore/components/controls/DateFilterControl/DateRangePicker';
+import {
+  resolveDataMaskRelativeTimeRange,
+  resolveTimeRangePresetKey,
+} from 'src/explore/components/controls/DateFilterControl/relativeTimeRange';
 import { getUrlParam } from 'src/utils/urlUtils';
 import { URL_PARAMS } from 'src/constants';
 
@@ -103,23 +108,49 @@ export function getInitialDataMask(
   } as DataMask | DataMaskWithId;
 }
 
-// update filter_time filter by URL param `time_range`, to suppert relative time ranges init values
-function processRelativeTimeRanges(filter: Filter) {
-  // Check if this is a time filter
-  if (filter.filterType === 'filter_time') {
-    const urlTimeRange: string = getUrlParam(URL_PARAMS.timeRange) || '';
-    const urlTimeRangeValue = getTimeRangeByKey(urlTimeRange);
+function applyTimeRangeToDataMask(
+  dataMask: DataMask,
+  timeRange: string,
+): DataMask {
+  return {
+    ...dataMask,
+    filterState: {
+      ...dataMask.filterState,
+      value: timeRange,
+    },
+    extraFormData: {
+      ...dataMask.extraFormData,
+      time_range: timeRange,
+    },
+  };
+}
 
-    if (urlTimeRangeValue) {
-      filter.defaultDataMask.filterState =
-        filter.defaultDataMask.filterState || {};
-      filter.defaultDataMask.filterState.value = urlTimeRangeValue;
+function normalizeTimeFilterDataMask(
+  dataMask: DataMaskWithId,
+  referenceDate: Dayjs,
+): DataMaskWithId {
+  const resolvedDataMask = resolveDataMaskRelativeTimeRange(
+    dataMask,
+    referenceDate,
+  );
+  const filterValue = resolvedDataMask.filterState?.value;
 
-      filter.defaultDataMask.extraFormData =
-        filter.defaultDataMask.extraFormData || {};
-      filter.defaultDataMask.extraFormData.time_range = urlTimeRangeValue;
-    }
+  if (
+    typeof filterValue === 'string' &&
+    filterValue &&
+    filterValue !== NO_TIME_RANGE &&
+    !resolvedDataMask.extraFormData?.time_range
+  ) {
+    return {
+      ...resolvedDataMask,
+      extraFormData: {
+        ...resolvedDataMask.extraFormData,
+        time_range: filterValue,
+      },
+    };
   }
+
+  return resolvedDataMask;
 }
 
 function fillNativeFilters(
@@ -128,17 +159,21 @@ function fillNativeFilters(
   draftDataMask: DataMaskStateWithId,
   initialDataMask?: DataMaskStateWithId,
   currentFilters?: Filters,
+  referenceDate: Dayjs = dayjs(),
 ) {
-  filterConfig.forEach((filter: Filter) => {
-    // init relative time ranges for filter_time filter
-    processRelativeTimeRanges(filter);
+  const urlTimeRange = getUrlParam(URL_PARAMS.timeRange) || '';
+  const urlTimeRangeValue = resolveTimeRangePresetKey(
+    urlTimeRange,
+    referenceDate,
+  );
 
+  filterConfig.forEach((filter: Filter) => {
     const dataMask = initialDataMask || {};
-    mergedDataMask[filter.id] = {
+    let mergedFilterDataMask: DataMaskWithId = {
       ...getInitialDataMask(filter.id), // take initial data
       ...filter.defaultDataMask, // if something new came from BE - take it
       ...dataMask[filter.id],
-    };
+    } as DataMaskWithId;
     if (
       currentFilters &&
       !areObjectsEqual(
@@ -147,11 +182,21 @@ function fillNativeFilters(
         { ignoreUndefined: true },
       )
     ) {
-      mergedDataMask[filter.id] = {
-        ...mergedDataMask[filter.id],
+      mergedFilterDataMask = {
+        ...mergedFilterDataMask,
         ...filter.defaultDataMask,
       };
     }
+    if (filter.filterType === 'filter_time' && urlTimeRangeValue) {
+      mergedFilterDataMask = applyTimeRangeToDataMask(
+        mergedFilterDataMask,
+        urlTimeRangeValue,
+      ) as DataMaskWithId;
+    }
+    mergedDataMask[filter.id] =
+      filter.filterType === 'filter_time'
+        ? normalizeTimeFilterDataMask(mergedFilterDataMask, referenceDate)
+        : mergedFilterDataMask;
   });
 
   // Get back all other non-native filters
@@ -168,6 +213,7 @@ function updateDataMaskForFilterChanges(
   draftDataMask: DataMaskStateWithId,
   initialDataMask?: Filters,
   isCustomizationChanges?: boolean,
+  referenceDate: Dayjs = dayjs(),
 ) {
   filterChanges.deleted.forEach((filterId: string) => {
     delete mergedDataMask[filterId];
@@ -187,7 +233,7 @@ function updateDataMaskForFilterChanges(
       (filter.controlValues?.enableEmptyFilter ||
         filter.controlValues?.defaultToFirstItem);
 
-    mergedDataMask[filter.id] = {
+    const mergedFilterDataMask = {
       ...getInitialDataMask(filter.id),
       ...filter.defaultDataMask,
       ...filter,
@@ -196,7 +242,12 @@ function updateDataMaskForFilterChanges(
         extraFormData: existingFilter.extraFormData,
         filterState: existingFilter.filterState,
       }),
-    };
+    } as DataMaskWithId;
+
+    mergedDataMask[filter.id] =
+      filter.filterType === 'filter_time'
+        ? normalizeTimeFilterDataMask(mergedFilterDataMask, referenceDate)
+        : mergedFilterDataMask;
   });
 
   // Preserve state for native filters that were not modified or deleted

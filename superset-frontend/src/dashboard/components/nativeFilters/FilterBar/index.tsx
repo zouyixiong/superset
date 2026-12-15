@@ -40,7 +40,9 @@ import {
   NativeFilterTarget,
   ChartCustomization,
   ChartCustomizationDivider,
+  NO_TIME_RANGE,
 } from '@superset-ui/core';
+import dayjs from 'dayjs';
 import { styled } from '@apache-superset/core/theme';
 import { Constants } from '@superset-ui/core/components';
 import { useHistory } from 'react-router-dom';
@@ -80,6 +82,7 @@ import {
   useSelectFiltersInScope,
   useChartCustomizationConfiguration,
 } from '../state';
+import { resolveDataMaskRelativeTimeRange } from 'src/explore/components/controls/DateFilterControl/relativeTimeRange';
 
 // FilterBar is just being hidden as it must still
 // render fully due to encapsulated logics
@@ -93,6 +96,57 @@ const EXCLUDED_URL_PARAMS: string[] = [
 ];
 
 const EMPTY_DATA_MASK_RECORD: Record<string, DataMask> = {};
+
+const hasExtraFormData = (dataMask?: Partial<DataMask>) =>
+  !!dataMask?.extraFormData && Object.keys(dataMask.extraFormData).length > 0;
+
+const getDefaultTimeDataMask = (
+  filter: Filter,
+  referenceDate: ReturnType<typeof dayjs>,
+): DataMaskWithId | null => {
+  if (filter.filterType !== 'filter_time' || !filter.defaultDataMask) {
+    return null;
+  }
+  const resolved = resolveDataMaskRelativeTimeRange(
+    {
+      ...(getInitialDataMask(filter.id) as DataMaskWithId),
+      ...filter.defaultDataMask,
+    },
+    referenceDate,
+  ) as DataMaskWithId;
+  const filterValue = resolved.filterState?.value;
+  const extraTimeRange = resolved.extraFormData?.time_range;
+
+  if (filterValue === null || filterValue === NO_TIME_RANGE) {
+    return null;
+  }
+
+  const timeRange =
+    typeof filterValue === 'string' && filterValue
+      ? filterValue
+      : typeof extraTimeRange === 'string' &&
+          extraTimeRange &&
+          extraTimeRange !== NO_TIME_RANGE
+        ? extraTimeRange
+        : null;
+
+  if (!timeRange) {
+    return null;
+  }
+
+  return {
+    ...resolved,
+    filterState: {
+      ...resolved.filterState,
+      value: timeRange,
+      validateStatus: undefined,
+    },
+    extraFormData: {
+      ...resolved.extraFormData,
+      time_range: timeRange,
+    },
+  };
+};
 
 const publishDataMask = debounce(
   async (
@@ -220,70 +274,72 @@ const FilterBar: FC<FiltersBarProps> = ({
   const [hasClearedChartCustomizations, setHasClearedChartCustomizations] =
     useState(false);
 
-  const dataMaskSelectedRef = useRef(dataMaskSelected);
-  dataMaskSelectedRef.current = dataMaskSelected;
   const handleFilterSelectionChange = useCallback(
     (
       filter: Pick<Filter, 'id'> & Partial<Filter>,
       dataMask: Partial<DataMask>,
     ) => {
+      const appliedDataMask = dataMaskApplied[filter.id];
+      const isFirstTimeInitialization = !initializedFilters.has(filter.id);
+      const incomingValue = dataMask.filterState?.value;
+      const hasIncomingValue = incomingValue !== undefined;
+      const hasAppliedValue = appliedDataMask?.filterState?.value !== undefined;
+      const hasSameValue =
+        hasIncomingValue &&
+        hasAppliedValue &&
+        isEqual(appliedDataMask?.filterState?.value, incomingValue);
+      const hasSameExcludeSetting =
+        (dataMask.filterState?.excludeFilterValues ?? true) ===
+        (appliedDataMask?.filterState?.excludeFilterValues ?? true);
+      const hasSameSelection =
+        hasSameValue &&
+        (filter.filterType !== 'filter_select' || hasSameExcludeSetting);
+      const hasAppliedExtraFormData = hasExtraFormData(appliedDataMask);
+      const hasIncomingExtraFormData = hasExtraFormData(dataMask);
+
+      // Auto-apply when the filter has a value but no extraFormData in applied state.
+      const needsAutoApply =
+        hasSameSelection &&
+        !hasAppliedExtraFormData &&
+        hasIncomingExtraFormData;
+
+      // Plugin initialization echoes the applied selection, sometimes first with
+      // empty extraFormData. Preserve the applied state while the selection is unchanged.
+      const isAppliedSelectionSync =
+        appliedDataMask !== undefined &&
+        hasSameSelection &&
+        hasAppliedExtraFormData &&
+        !needsAutoApply;
+
+      // Auto-apply the first valid value for requiredFirst select filters, but only
+      // once the plugin provides complete extraFormData.
+      const shouldAutoApplyRequiredFirst =
+        isFirstTimeInitialization &&
+        filter.filterType === 'filter_select' &&
+        !!filter.requiredFirst &&
+        hasIncomingValue &&
+        hasIncomingExtraFormData &&
+        !hasSameSelection;
+
+      const shouldDispatch = needsAutoApply || shouldAutoApplyRequiredFirst;
+      const shouldMarkInitialized =
+        !initializedFilters.has(filter.id) &&
+        hasIncomingValue &&
+        hasIncomingExtraFormData;
+
       setDataMaskSelected(draft => {
-        const appliedDataMask = dataMaskApplied[filter.id];
-        const isFirstTimeInitialization = !initializedFilters.has(filter.id);
-
-        // Auto-apply when filter has value but empty extraFormData in applied state
-        // This fixes the bug where defaultDataMask.filterState.value exists but extraFormData is empty
-        // Only auto-apply if: value matches what's applied AND extraFormData is missing in applied but present in incoming
-        const needsAutoApply =
-          appliedDataMask?.filterState?.value !== undefined &&
-          dataMask.filterState?.value !== undefined &&
-          isEqual(
-            appliedDataMask.filterState.value,
-            dataMask.filterState.value,
-          ) &&
-          (!appliedDataMask?.extraFormData ||
-            Object.keys(appliedDataMask.extraFormData || {}).length === 0) &&
-          dataMask.extraFormData &&
-          Object.keys(dataMask.extraFormData).length > 0;
-
-        // Force instant updating for requiredFirst filters or auto-apply when needed
-        const shouldDispatch =
-          dataMask.filterState?.value !== undefined &&
-          ((isFirstTimeInitialization && filter.requiredFirst) ||
-            needsAutoApply);
-
-        if (shouldDispatch) {
-          // Strip validateStatus before dispatching to Redux
-          // validateStatus is UI-only state and shouldn't persist in Redux
-          const { filterState, ...restDataMask } = dataMask;
-          const dataMaskForRedux = filterState
-            ? {
-                ...restDataMask,
-                filterState: {
-                  ...filterState,
-                  validateStatus: undefined,
-                },
-              }
-            : dataMask;
-          dispatch(updateDataMask(filter.id, dataMaskForRedux));
-        }
-
-        // Mark filter as initialized after getting its first value WITH extraFormData
-        // This ensures we don't mark it as initialized on the first sync (value but no extraFormData)
-        // but do mark it after the second sync (value AND extraFormData)
-        if (
-          dataMask.filterState?.value !== undefined &&
-          dataMask.extraFormData &&
-          Object.keys(dataMask.extraFormData).length > 0 &&
-          !initializedFilters.has(filter.id)
-        ) {
-          setInitializedFilters(prev => new Set(prev).add(filter.id));
-        }
-
-        const baseDataMask = {
-          ...(getInitialDataMask(filter.id) as DataMaskWithId),
-          ...dataMask,
-        };
+        const baseDataMask = isAppliedSelectionSync
+          ? {
+              ...appliedDataMask,
+              filterState: {
+                ...appliedDataMask.filterState,
+                validateStatus: undefined,
+              },
+            }
+          : {
+              ...(getInitialDataMask(filter.id) as DataMaskWithId),
+              ...dataMask,
+            };
 
         // Recalculate validation status
         const isRequired = !!filter.controlValues?.enableEmptyFilter;
@@ -304,6 +360,26 @@ const FilterBar: FC<FiltersBarProps> = ({
           },
         };
       });
+
+      if (shouldDispatch) {
+        // Strip validateStatus before dispatching to Redux
+        // validateStatus is UI-only state and shouldn't persist in Redux
+        const { filterState, ...restDataMask } = dataMask;
+        const dataMaskForRedux = filterState
+          ? {
+              ...restDataMask,
+              filterState: {
+                ...filterState,
+                validateStatus: undefined,
+              },
+            }
+          : dataMask;
+        dispatch(updateDataMask(filter.id, dataMaskForRedux));
+      }
+
+      if (shouldMarkInitialized) {
+        setInitializedFilters(prev => new Set(prev).add(filter.id));
+      }
     },
     [
       dispatch,
@@ -488,6 +564,7 @@ const FilterBar: FC<FiltersBarProps> = ({
 
   const handleClearAll = useCallback(() => {
     const newClearAllTriggers = { ...clearAllTriggers };
+    const referenceDate = dayjs();
 
     nativeFilterValues.forEach(filter => {
       const { id, filterType } = filter;
@@ -502,8 +579,22 @@ const FilterBar: FC<FiltersBarProps> = ({
         filterState: { value: clearedValue },
         extraFormData: {},
       };
+      const preserveRequiredFirstApplied =
+        filter.filterType === 'filter_select' && filter.requiredFirst === true;
+      const defaultTimeDataMask = filter.controlValues?.enableEmptyFilter
+        ? getDefaultTimeDataMask(filter, referenceDate)
+        : null;
       if (dataMaskSelected[id]) {
-        dispatch(updateDataMask(id, clearedDataMask));
+        if (defaultTimeDataMask) {
+          dispatch(updateDataMask(id, defaultTimeDataMask));
+          setDataMaskSelected(draft => {
+            draft[id] = defaultTimeDataMask;
+          });
+          return;
+        }
+        if (!preserveRequiredFirstApplied) {
+          dispatch(updateDataMask(id, clearedDataMask));
+        }
         setDataMaskSelected(draft => {
           if (draft[id].filterState?.value !== undefined) {
             draft[id].filterState!.value = clearedValue;
