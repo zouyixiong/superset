@@ -102,6 +102,33 @@ test('resolves a preset to a fixed range in dashboard runtime', () => {
   );
 });
 
+test('rejects presets exceeding the maximum time range', () => {
+  const onChange = jest.fn();
+
+  renderComponent({
+    value: '2026-12-14 00:00:00.000000 : 2026-12-14 23:59:59.999999',
+    maxTimeRangeDays: 5,
+    onChange,
+  });
+
+  fireEvent.click(screen.getByText('2026-12-14 ~ 2026-12-14'));
+  fireEvent.click(screen.getByText('Last 7 Days'));
+
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'Time range cannot exceed 5 days',
+  );
+  expect(onChange).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByText('Today'));
+
+  act(() => {
+    jest.advanceTimersByTime(1);
+  });
+  expect(onChange).toHaveBeenCalledWith(
+    '2026-12-15 00:00:00.000000 : 2026-12-15 23:59:59.999999',
+  );
+});
+
 test('updates the displayed range when the controlled value changes', () => {
   const store = mockStore({});
   const renderWithValue = (value: string) => (

@@ -52,6 +52,7 @@ import {
 } from 'react';
 import rison from 'rison';
 import { PluginFilterSelectCustomizeProps } from 'src/filters/components/Select/types';
+import { PluginFilterTimeCustomizeProps } from 'src/filters/components/Time/types';
 import { useSelector } from 'react-redux';
 import { getChartDataRequest } from 'src/components/Chart/chartAction';
 import {
@@ -140,10 +141,13 @@ const StyledRowContainer = styled(Flex)`
   padding: ${({ theme }) => theme.sizeUnit * 4}px;
 `;
 
-type ControlKey = keyof PluginFilterSelectCustomizeProps;
+type ControlKey =
+  | keyof PluginFilterSelectCustomizeProps
+  | keyof PluginFilterTimeCustomizeProps;
 
 const controlsOrder: ControlKey[] = [
   'enableEmptyFilter',
+  'maxTimeRangeDays',
   'defaultToFirstItem',
   'creatable',
   'multiSelect',

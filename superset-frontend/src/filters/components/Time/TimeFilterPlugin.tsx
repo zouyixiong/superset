@@ -111,6 +111,10 @@ export default function TimeFilterPlugin(props: PluginFilterTimeProps) {
   );
 
   const previousFilterStateValueRef = useRef(filterState.value);
+  const maxTimeRangeDays =
+    appSection === AppSection.FilterConfigModal
+      ? undefined
+      : props.formData?.maxTimeRangeDays;
 
   useEffect(() => {
     if (previousFilterStateValueRef.current === filterState.value) {
@@ -143,6 +147,7 @@ export default function TimeFilterPlugin(props: PluginFilterTimeProps) {
           }}
           isOverflowingFilterBar={isOverflowingFilterBar}
           preserveRelativePresets={appSection === AppSection.FilterConfigModal}
+          maxTimeRangeDays={maxTimeRangeDays}
         />
       </ControlContainer>
     </TimeFilterStyles>

@@ -182,6 +182,30 @@ test('Should render ControlItems', () => {
   expect(screen.getAllByRole('checkbox')).toHaveLength(2);
 });
 
+test('Should render numeric control items as InputNumber', () => {
+  const props = createProps();
+  (getControlItems as jest.Mock).mockReturnValue([
+    {
+      name: 'maxTimeRangeDays',
+      config: {
+        type: 'InputNumber',
+        label: 'Maximum time range (days)',
+        renderTrigger: true,
+        min: 1,
+        step: 1,
+        precision: 0,
+        default: null,
+      },
+    },
+  ]);
+  const controlItemsMap = getControlItemsMap(props);
+  renderControlItems(controlItemsMap);
+
+  expect(screen.getByText('Maximum time range (days)')).toBeInTheDocument();
+  expect(screen.getByRole('spinbutton')).toBeInTheDocument();
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+});
+
 test('Clicking on checkbox', () => {
   const props = createProps();
   (getControlItems as jest.Mock).mockReturnValue(createControlItems());

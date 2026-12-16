@@ -23,6 +23,8 @@ import dayjs from 'dayjs';
 import { useState, useEffect } from 'react';
 import {
   getTimeRangePresets,
+  isTimeRangeWithinMaxDays,
+  normalizeMaxTimeRangeDays,
   TimeRange,
   TimeRangePreset,
   resolveTimeRangePresetKey,
@@ -57,8 +59,25 @@ const ContentStyleWrapper = styled.div`
         border-radius: 4px;
         border-width: 2px;
       }
+
+      &.disabled {
+        color: ${theme.colorTextDisabled};
+        cursor: not-allowed;
+        opacity: 0.65;
+
+        :hover {
+          border-color: transparent;
+        }
+      }
     }
     .custom-picker {
+    }
+    .time-range-error {
+      color: ${theme.colorError};
+      font-size: ${theme.fontSizeSM}px;
+      margin-top: 8px;
+      max-width: 280px;
+      white-space: normal;
     }
   `}
 `;
@@ -68,6 +87,7 @@ export type tDateRange = TimeRange;
 type DateRangePickerProps = {
   value?: tDateRange | null;
   presetLabel?: string | null;
+  maxTimeRangeDays?: number | null;
   onChange?: (dates: tDateRange | null) => void;
   onPresetSelect?: (preset: TimeRangePreset) => void;
 };
@@ -79,18 +99,31 @@ export function getTimeRangeByKey(key: string = '') {
 export default function DateRangePicker({
   value,
   presetLabel,
+  maxTimeRangeDays,
   onChange,
   onPresetSelect,
 }: DateRangePickerProps) {
   const [isMobile, setIsMobile] = useState(false);
   const [showCustomPicker, setShowCustomPicker] = useState(false);
+  const [validationError, setValidationError] = useState<string | null>(null);
   const [tempValue, setTempValue] = useState<tDateRange | undefined>(
     value ? [...value] : undefined,
   );
+  const maxDays = normalizeMaxTimeRangeDays(maxTimeRangeDays);
+
+  const getLimitError = (range: tDateRange): string | null => {
+    if (maxDays === undefined || isTimeRangeWithinMaxDays(range, maxDays)) {
+      return null;
+    }
+    return t('Time range cannot exceed %(maxDays)s days', {
+      maxDays,
+    });
+  };
 
   useEffect(() => {
     setTempValue(value ? [...value] : undefined);
-  }, [value]);
+    setValidationError(null);
+  }, [value, maxTimeRangeDays]);
 
   // 检测是否为移动端
   useEffect(() => {
@@ -111,6 +144,12 @@ export default function DateRangePicker({
 
   const handlePresetSelect = (preset: TimeRangePreset) => {
     const resolvedPreset = preset.resolve(dayjs());
+    const limitError = getLimitError(resolvedPreset);
+    if (limitError) {
+      setValidationError(limitError);
+      return;
+    }
+    setValidationError(null);
     setTempValue(resolvedPreset);
     if (onPresetSelect) {
       onPresetSelect(preset);
@@ -123,13 +162,29 @@ export default function DateRangePicker({
   // 处理自定义日期选择
   const handleCustomChange = (dates: tDateRange | null) => {
     if (dates) {
-      setTempValue(dates);
-      onChange?.([dates[0].startOf('day'), dates[1].endOf('day')]);
+      const normalizedRange: tDateRange = [
+        dates[0].startOf('day'),
+        dates[1].endOf('day'),
+      ];
+      const limitError = getLimitError(normalizedRange);
+      if (limitError) {
+        setValidationError(limitError);
+        return;
+      }
+      setValidationError(null);
+      setTempValue(normalizedRange);
+      onChange?.(normalizedRange);
     } else {
+      setValidationError(null);
       setTempValue(undefined);
       onChange?.(null);
     }
     setShowCustomPicker(false);
+  };
+
+  const handleToggle = () => {
+    setValidationError(null);
+    setShowCustomPicker(!showCustomPicker);
   };
 
   const displayValue =
@@ -143,22 +198,35 @@ export default function DateRangePicker({
       <div
         // direction="vertical"
         // size="middle"
-        onClick={() => setShowCustomPicker(!showCustomPicker)}
+        onClick={handleToggle}
       >
         <span>{displayValue}</span>
 
         {showCustomPicker && (
           <div className="pop-div">
             <div className="preset-shortcuts">
-              {getTimeRangePresets().map(shortcut => (
-                <div
-                  className="preset-shortcut"
-                  key={shortcut.key}
-                  onClick={() => handlePresetSelect(shortcut)}
-                >
-                  {shortcut.label}
-                </div>
-              ))}
+              {getTimeRangePresets().map(shortcut => {
+                const limitError = getLimitError(shortcut.resolve(dayjs()));
+                const isDisabled = limitError !== null;
+                return (
+                  <div
+                    className={`preset-shortcut${isDisabled ? ' disabled' : ''}`}
+                    key={shortcut.key}
+                    aria-disabled={isDisabled}
+                    title={limitError ?? undefined}
+                    onClick={event => {
+                      event.stopPropagation();
+                      if (isDisabled) {
+                        setValidationError(limitError);
+                        return;
+                      }
+                      handlePresetSelect(shortcut);
+                    }}
+                  >
+                    {shortcut.label}
+                  </div>
+                );
+              })}
             </div>
 
             {!isMobile && (
@@ -168,6 +236,11 @@ export default function DateRangePicker({
                   value={tempValue}
                   onChange={handleCustomChange}
                 />
+              </div>
+            )}
+            {validationError && (
+              <div className="time-range-error" role="alert">
+                {validationError}
               </div>
             )}
           </div>

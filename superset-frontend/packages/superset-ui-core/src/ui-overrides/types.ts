@@ -223,6 +223,7 @@ export interface DateFilterControlProps {
   overlayStyle?: 'Modal' | 'Popover';
   isOverflowingFilterBar?: boolean;
   preserveRelativePresets?: boolean;
+  maxTimeRangeDays?: number | null;
 }
 
 export interface ExploreChartHeaderProps {

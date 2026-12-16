@@ -26,8 +26,9 @@ import {
 } from '@superset-ui/core';
 import { PluginFilterHooks, PluginFilterStylesProps } from '../types';
 
-interface PluginFilterTimeCustomizeProps {
+export interface PluginFilterTimeCustomizeProps {
   defaultValue?: string | null;
+  maxTimeRangeDays?: number | null;
 }
 
 export type PluginFilterSelectQueryFormData = QueryFormData &
@@ -46,4 +47,5 @@ export type PluginFilterTimeProps = PluginFilterStylesProps & {
 
 export const DEFAULT_FORM_DATA: PluginFilterTimeCustomizeProps = {
   defaultValue: null,
+  maxTimeRangeDays: null,
 };

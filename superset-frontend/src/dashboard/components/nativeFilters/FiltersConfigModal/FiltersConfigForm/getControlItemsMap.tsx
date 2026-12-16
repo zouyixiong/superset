@@ -22,6 +22,7 @@ import {
   Checkbox,
   FormItem,
   InfoTooltip,
+  InputNumber,
   Tooltip,
   type FormInstance,
 } from '@superset-ui/core/components';
@@ -214,6 +215,45 @@ export default function getControlItemsMap({
         filterToEdit?.controlValues?.[controlItem.name] ??
         customizationToEdit?.controlValues?.[controlItem.name] ??
         controlItem?.config?.default;
+
+      if (controlItem.config?.type === 'InputNumber') {
+        mapControlItems[controlItem.name] = {
+          element: (
+            <StyledRowFormItem
+              expanded={expanded}
+              key={controlItem.name}
+              name={['filters', filterId, 'controlValues', controlItem.name]}
+              initialValue={initialValue}
+              label={
+                <StyledLabel>
+                  {controlItem.config.label}&nbsp;
+                  {controlItem.config.description && (
+                    <InfoTooltip
+                      placement="top"
+                      tooltip={controlItem.config.description}
+                    />
+                  )}
+                </StyledLabel>
+              }
+              data-test={`${controlItem.name}-input`}
+            >
+              <InputNumber
+                min={controlItem.config.min}
+                step={controlItem.config.step}
+                precision={controlItem.config.precision}
+                placeholder={controlItem.config.placeholder}
+                onChange={() => {
+                  formChanged();
+                  forceUpdate();
+                }}
+              />
+            </StyledRowFormItem>
+          ),
+          checked: false,
+        };
+        return;
+      }
+
       const element = (
         <>
           <CleanFormItem

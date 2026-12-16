@@ -7279,12 +7279,19 @@ msgstr ""
 msgid "Maximum folder nesting depth reached"
 msgstr ""
 
+msgid ""
+"Maximum number of calendar days users can select for a time range"
+msgstr ""
+
 msgid "Maximum number of features to fetch from service"
 msgstr ""
 
 msgid ""
 "Maximum radius size of the circle, in pixels. As the zoom level changes, "
 "this insures that the circle respects this maximum radius."
+msgstr ""
+
+msgid "Maximum time range (days)"
 msgstr ""
 
 msgid "Maximum value"
@@ -7852,6 +7859,9 @@ msgid "No groups yet"
 msgstr ""
 
 msgid "No items"
+msgstr ""
+
+msgid "No limit"
 msgstr ""
 
 msgid "No matching records found"
@@ -12799,6 +12809,10 @@ msgid "Time lag"
 msgstr ""
 
 msgid "Time range"
+msgstr ""
+
+#, python-format
+msgid "Time range cannot exceed %(maxDays)s days"
 msgstr ""
 
 msgid "Time ratio"

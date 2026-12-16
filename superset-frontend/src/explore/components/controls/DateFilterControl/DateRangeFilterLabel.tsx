@@ -80,6 +80,7 @@ export default function DateFilterLabel(props: DateFilterControlProps) {
     onChange,
     onClosePopover = noOp,
     preserveRelativePresets = false,
+    maxTimeRangeDays,
   } = props;
   const defaultTimeFilter = useDefaultTimeFilter();
 
@@ -152,6 +153,7 @@ export default function DateFilterLabel(props: DateFilterControlProps) {
           presetLabel={
             preserveRelativePresets ? (relativePreset?.label ?? null) : null
           }
+          maxTimeRangeDays={maxTimeRangeDays}
           onChange={handleDateRangeChange}
           onPresetSelect={handlePresetSelect}
         />

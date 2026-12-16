@@ -111,26 +111,55 @@ test('updates data mask when the filter value changes externally', () => {
 
 test('stores a relative preset when the filter is edited in config mode', async () => {
   const setDataMask = jest.fn();
+  const props = createProps('relative:today', setDataMask);
 
   render(
     <TimeFilterPlugin
-      {...createProps('relative:today', setDataMask)}
+      {...props}
+      formData={{
+        ...props.formData,
+        maxTimeRangeDays: 1,
+      }}
       appSection={AppSection.FilterConfigModal}
     />,
     { useRedux: true },
   );
 
   fireEvent.click(screen.getByText('Today'));
-  fireEvent.click(screen.getByText('Yesterday'));
+  fireEvent.click(screen.getByText('Last 7 Days'));
 
   await waitFor(() => {
     expect(setDataMask).toHaveBeenCalledWith({
       extraFormData: {
-        time_range: 'relative:yesterday',
+        time_range: 'relative:last7Days',
       },
       filterState: {
-        value: 'relative:yesterday',
+        value: 'relative:last7Days',
       },
     });
   });
+});
+
+test('rejects presets exceeding maxTimeRangeDays in dashboard mode', () => {
+  const setDataMask = jest.fn();
+  const props = createProps('2026-12-14 : 2026-12-14', setDataMask);
+
+  render(
+    <TimeFilterPlugin
+      {...props}
+      formData={{
+        ...props.formData,
+        maxTimeRangeDays: 5,
+      }}
+    />,
+    { useRedux: true },
+  );
+
+  fireEvent.click(screen.getByText('2026-12-14 ~ 2026-12-14'));
+  fireEvent.click(screen.getByText('Last 7 Days'));
+
+  expect(setDataMask).not.toHaveBeenCalled();
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'Time range cannot exceed 5 days',
+  );
 });

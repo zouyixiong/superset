@@ -20,10 +20,13 @@ import dayjs from 'dayjs';
 import {
   formatTimeRange,
   getRelativeTimeRangePreset,
+  getTimeRangeSpanDays,
   getTimeRangePresetByKey,
+  isTimeRangeWithinMaxDays,
   resolveRelativeTimeRangeValue,
   resolveTimeRangePresetKey,
   serializeRelativeTimeRangePreset,
+  TimeRange,
 } from '../relativeTimeRange';
 
 const referenceDate = dayjs('2026-12-15T10:30:00');
@@ -82,4 +85,21 @@ test('does not treat fixed time ranges as relative presets', () => {
   expect(
     resolveRelativeTimeRangeValue('2026-12-14 : 2026-12-15', referenceDate),
   ).toBeNull();
+});
+
+test('validates inclusive calendar day spans against the maximum', () => {
+  const thirtyDayRange = [
+    dayjs('2026-12-01'),
+    dayjs('2026-12-30').endOf('day'),
+  ] as TimeRange;
+  const thirtyOneDayRange = [
+    dayjs('2026-12-01'),
+    dayjs('2026-12-31').endOf('day'),
+  ] as TimeRange;
+
+  expect(getTimeRangeSpanDays(thirtyDayRange)).toBe(30);
+  expect(isTimeRangeWithinMaxDays(thirtyDayRange, 30)).toBe(true);
+  expect(isTimeRangeWithinMaxDays(thirtyOneDayRange, 30)).toBe(false);
+  expect(isTimeRangeWithinMaxDays(thirtyDayRange)).toBe(true);
+  expect(isTimeRangeWithinMaxDays(thirtyDayRange, null)).toBe(true);
 });

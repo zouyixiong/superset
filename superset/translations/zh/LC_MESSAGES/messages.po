@@ -8022,6 +8022,10 @@ msgstr "最大半径"
 msgid "Maximum folder nesting depth reached"
 msgstr ""
 
+msgid ""
+"Maximum number of calendar days users can select for a time range"
+msgstr "用户选择时间范围时最多允许的自然日天数"
+
 msgid "Maximum number of features to fetch from service"
 msgstr ""
 
@@ -8029,6 +8033,9 @@ msgid ""
 "Maximum radius size of the circle, in pixels. As the zoom level changes, "
 "this insures that the circle respects this maximum radius."
 msgstr "圆的最大半径尺寸，以像素为单位。随着缩放级别的变化，这确保圆始终保持这一最大半径。"
+
+msgid "Maximum time range (days)"
+msgstr "最大时间跨度（天）"
 
 #, fuzzy
 msgid "Maximum value"
@@ -8653,6 +8660,9 @@ msgstr "还没有规则"
 #, fuzzy
 msgid "No items"
 msgstr "无筛选"
+
+msgid "No limit"
+msgstr "不限制"
 
 #, fuzzy
 msgid "No matching records found"
@@ -14103,6 +14113,10 @@ msgstr "时间范围"
 
 msgid "Time range"
 msgstr "时间范围"
+
+#, python-format
+msgid "Time range cannot exceed %(maxDays)s days"
+msgstr "时间范围不能超过 %(maxDays)s 天"
 
 #, fuzzy
 msgid "Time ratio"

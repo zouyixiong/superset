@@ -114,4 +114,5 @@ export interface DateFilterControlProps {
   onClosePopover?: () => void;
   isOverflowingFilterBar?: boolean;
   preserveRelativePresets?: boolean;
+  maxTimeRangeDays?: number | null;
 }

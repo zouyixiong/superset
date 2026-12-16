@@ -59,6 +59,24 @@ const config: ControlPanelConfig = {
             },
           },
         ],
+        [
+          {
+            name: 'maxTimeRangeDays',
+            config: {
+              type: 'InputNumber',
+              label: t('Maximum time range (days)'),
+              description: t(
+                'Maximum number of calendar days users can select for a time range',
+              ),
+              default: null,
+              renderTrigger: true,
+              min: 1,
+              step: 1,
+              precision: 0,
+              placeholder: t('No limit'),
+            },
+          },
+        ],
       ],
     },
   ],

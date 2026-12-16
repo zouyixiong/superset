@@ -161,6 +161,39 @@ export function formatTimeRange([start, end]: TimeRange): string {
   )}`;
 }
 
+export function getTimeRangeSpanDays([start, end]: TimeRange): number {
+  const startDay = start.startOf('day');
+  const endDay = end.startOf('day');
+  const startUtc = Date.UTC(startDay.year(), startDay.month(), startDay.date());
+  const endUtc = Date.UTC(endDay.year(), endDay.month(), endDay.date());
+  return Math.floor((endUtc - startUtc) / (24 * 60 * 60 * 1000)) + 1;
+}
+
+export function normalizeMaxTimeRangeDays(
+  maxTimeRangeDays?: number | null,
+): number | undefined {
+  if (
+    typeof maxTimeRangeDays !== 'number' ||
+    !Number.isFinite(maxTimeRangeDays) ||
+    maxTimeRangeDays < 1
+  ) {
+    return undefined;
+  }
+  return Math.floor(maxTimeRangeDays);
+}
+
+export function isTimeRangeWithinMaxDays(
+  range: TimeRange,
+  maxTimeRangeDays?: number | null,
+): boolean {
+  const maxDays = normalizeMaxTimeRangeDays(maxTimeRangeDays);
+  if (maxDays === undefined) {
+    return true;
+  }
+  const spanDays = getTimeRangeSpanDays(range);
+  return spanDays > 0 && spanDays <= maxDays;
+}
+
 export function serializeRelativeTimeRangePreset(
   key: TimeRangePresetKey,
 ): string {
