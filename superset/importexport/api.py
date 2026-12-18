@@ -157,6 +157,11 @@ class ImportExportRestApi(BaseSupersetApi):
                     sparse:
                       description: allow sparse update of resources
                       type: boolean
+                    generate_new_embedded_uuid:
+                      description: >-
+                        Generate new UUIDs when imported embedded dashboard
+                        UUIDs conflict with another dashboard.
+                      type: boolean
           responses:
             200:
               description: Assets import result
@@ -167,6 +172,20 @@ class ImportExportRestApi(BaseSupersetApi):
                     properties:
                       message:
                         type: string
+                      result:
+                        type: object
+                        properties:
+                          embedded_uuid_changes:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                dashboard_id:
+                                  type: integer
+                                uuid_old:
+                                  type: string
+                                uuid_new:
+                                  type: string
             400:
               $ref: '#/components/responses/400'
             401:
@@ -188,6 +207,9 @@ class ImportExportRestApi(BaseSupersetApi):
         if not contents:
             raise NoValidFilesFoundError()
         sparse = request.form.get("sparse") == "true"
+        generate_new_embedded_uuid = (
+            request.form.get("generate_new_embedded_uuid") == "true"
+        )
 
         passwords = (
             json.loads(request.form["passwords"])
@@ -218,11 +240,18 @@ class ImportExportRestApi(BaseSupersetApi):
         command = ImportAssetsCommand(
             contents,
             sparse=sparse,
+            generate_new_embedded_uuid=generate_new_embedded_uuid,
             passwords=passwords,
             ssh_tunnel_passwords=ssh_tunnel_passwords,
             ssh_tunnel_private_keys=ssh_tunnel_private_keys,
             ssh_tunnel_priv_key_passwords=ssh_tunnel_priv_key_passwords,
             encrypted_extra_secrets=encrypted_extra_secrets,
         )
-        command.run()
+        embedded_uuid_changes = command.run()
+        if embedded_uuid_changes:
+            return self.response(
+                200,
+                message="OK",
+                result={"embedded_uuid_changes": embedded_uuid_changes},
+            )
         return self.response(200, message="OK")

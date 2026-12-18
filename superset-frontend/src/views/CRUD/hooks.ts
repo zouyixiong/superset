@@ -48,6 +48,7 @@ import { DatabaseObject } from 'src/features/databases/types';
 import {
   FavoriteStatus,
   FileEncryptedExtraFields,
+  ImportResponse,
   ImportResourceName,
 } from './types';
 
@@ -477,6 +478,7 @@ export function useImportResource(
       sshTunnelPrivateKeyPasswords: Record<string, string> = {},
       encryptedExtraSecrets: Record<string, Record<string, string>> = {},
       overwrite = false,
+      generateNewEmbeddedUuid = false,
     ) => {
       // Set loading state
       updateState({
@@ -502,6 +504,9 @@ export function useImportResource(
        */
       if (overwrite) {
         formData.append('overwrite', 'true');
+      }
+      if (generateNewEmbeddedUuid) {
+        formData.append('generate_new_embedded_uuid', 'true');
       }
       /* The import bundle may contain ssh tunnel passwords; if required
        * they should be provided by the user during import.
@@ -548,7 +553,7 @@ export function useImportResource(
         body: formData,
         headers: { Accept: 'application/json' },
       })
-        .then(() => {
+        .then(({ json = {} }) => {
           updateState({
             passwordsNeeded: [],
             alreadyExists: [],
@@ -558,7 +563,7 @@ export function useImportResource(
             encryptedExtraFieldsNeeded: [],
             failed: false,
           });
-          return true;
+          return json as ImportResponse;
         })
         .catch(response =>
           getClientErrorObject(response).then(error => {

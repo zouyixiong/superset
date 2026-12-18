@@ -115,6 +115,31 @@ class ExportDashboardsCommand(ExportModelsCommand):
         return f"dashboards/{file_name}.yaml"
 
     @staticmethod
+    def _embedded_file_name(model: Dashboard) -> str:
+        return f"embedded_dashboards/{model.uuid}.yaml"
+
+    @staticmethod
+    def _embedded_file_content(model: Dashboard) -> str:
+        if model.embedded:
+            embedded = model.embedded[0]
+            payload = {
+                "dashboard_uuid": str(model.uuid),
+                "enabled": True,
+                "uuid": str(embedded.uuid),
+                "allowed_domains": embedded.allowed_domains,
+                "version": EXPORT_VERSION,
+            }
+        else:
+            payload = {
+                "dashboard_uuid": str(model.uuid),
+                "enabled": False,
+                "uuid": None,
+                "allowed_domains": [],
+                "version": EXPORT_VERSION,
+            }
+        return yaml.safe_dump(payload, sort_keys=False)
+
+    @staticmethod
     # ruff: noqa: C901
     def _file_content(model: Dashboard) -> str:
         payload = model.export_to_dict(
@@ -182,6 +207,10 @@ class ExportDashboardsCommand(ExportModelsCommand):
         yield (
             ExportDashboardsCommand._file_name(model),
             lambda: ExportDashboardsCommand._file_content(model),
+        )
+        yield (
+            ExportDashboardsCommand._embedded_file_name(model),
+            lambda: ExportDashboardsCommand._embedded_file_content(model),
         )
 
         if export_related:

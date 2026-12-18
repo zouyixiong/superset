@@ -16,11 +16,18 @@
 # under the License.
 
 import logging
-from typing import Any
+from typing import Any, TypedDict
+from uuid import UUID, uuid4
+
+from marshmallow.exceptions import ValidationError
 
 from superset import db, security_manager
+from superset.commands.dashboard.embedded.exceptions import (
+    EmbeddedDashboardAccessDeniedError,
+)
 from superset.commands.exceptions import ImportFailedError
 from superset.models.dashboard import Dashboard
+from superset.models.embedded_dashboard import EmbeddedDashboard
 from superset.utils import json
 from superset.utils.core import get_user
 
@@ -28,6 +35,12 @@ logger = logging.getLogger(__name__)
 
 
 JSON_KEYS = {"position": "position_json", "metadata": "json_metadata"}
+
+
+class EmbeddedDashboardUUIDChange(TypedDict):
+    dashboard_id: int
+    uuid_old: str
+    uuid_new: str
 
 
 def find_chart_uuids(position: dict[str, Any]) -> set[str]:
@@ -245,3 +258,148 @@ def import_dashboard(  # noqa: C901
         dashboard.owners.append(user)
 
     return dashboard
+
+
+def _require_set_embedded_permission() -> None:
+    if not security_manager.can_access("can_set_embedded", "Dashboard"):
+        raise EmbeddedDashboardAccessDeniedError()
+
+
+def _disable_embedded_dashboard(dashboard: Dashboard) -> None:
+    for embedded in list(dashboard.embedded):
+        db.session.delete(embedded)
+    dashboard.embedded = []
+
+
+def _get_embedded_config_values(
+    config: dict[str, Any],
+) -> tuple[UUID, list[str]]:
+    source_uuid_value = config.get("uuid")
+    if not source_uuid_value:
+        raise ImportFailedError(
+            "Embedded dashboard UUID is required when embedded is enabled."
+        )
+    allowed_domains = config.get("allowed_domains")
+    if allowed_domains is None:
+        raise ImportFailedError(
+            "Embedded dashboard allowed_domains is required when embedded is enabled."
+        )
+    return UUID(str(source_uuid_value)), allowed_domains
+
+
+def _generate_unique_embedded_uuid() -> UUID:
+    embedded_uuid = uuid4()
+    while db.session.query(EmbeddedDashboard).filter_by(uuid=embedded_uuid).first():
+        embedded_uuid = uuid4()
+    return embedded_uuid
+
+
+def _find_embedded_by_uuid(embedded_uuid: UUID) -> EmbeddedDashboard | None:
+    return (
+        db.session.query(EmbeddedDashboard).filter_by(uuid=embedded_uuid).one_or_none()
+    )
+
+
+def import_embedded_dashboard(
+    config: dict[str, Any],
+    dashboard: Dashboard,
+    generate_new_uuid: bool = False,
+    uuid_changes: list[EmbeddedDashboardUUIDChange] | None = None,
+) -> EmbeddedDashboard | None:
+    """Import an embedded dashboard config for an imported dashboard."""
+    if not _is_embedded_enabled(config):
+        if dashboard.embedded:
+            _require_set_embedded_permission()
+            _disable_embedded_dashboard(dashboard)
+        return None
+
+    _require_set_embedded_permission()
+    source_uuid, allowed_domains = _get_embedded_config_values(config)
+    embedded = _find_embedded_by_uuid(source_uuid)
+
+    if embedded and embedded.dashboard_id != dashboard.id:
+        if not generate_new_uuid:
+            raise ImportFailedError(
+                f"Embedded dashboard UUID {source_uuid} already exists on another "
+                "dashboard. Re-import with `generate_new_embedded_uuid=true` to "
+                "generate a new UUID."
+            )
+        embedded_uuid = _generate_unique_embedded_uuid()
+        if uuid_changes is not None:
+            uuid_changes.append(
+                {
+                    "dashboard_id": dashboard.id,
+                    "uuid_old": str(source_uuid),
+                    "uuid_new": str(embedded_uuid),
+                }
+            )
+        embedded = dashboard.embedded[0] if dashboard.embedded else None
+    else:
+        embedded_uuid = source_uuid
+        if embedded is None and dashboard.embedded:
+            embedded = dashboard.embedded[0]
+
+    if embedded is None:
+        embedded = EmbeddedDashboard(uuid=embedded_uuid)
+        dashboard.embedded.append(embedded)
+    elif embedded.uuid != embedded_uuid:
+        embedded.uuid = embedded_uuid
+
+    embedded.allow_domain_list = ",".join(allowed_domains)
+    return embedded
+
+
+def _is_embedded_enabled(config: dict[str, Any]) -> bool:
+    enabled = config.get("enabled", True)
+    if isinstance(enabled, str):
+        return enabled.lower() == "true"
+    return bool(enabled)
+
+
+def validate_embedded_dashboard_configs(
+    configs: dict[str, Any],
+    generate_new_uuid: bool,
+    exceptions: list[ValidationError],
+) -> None:
+    """Validate embedded dashboard configs against existing database records."""
+    for file_name, config in configs.items():
+        if not file_name.startswith("embedded_dashboards/"):
+            continue
+        if not _is_embedded_enabled(config):
+            continue
+
+        embedded_uuid_value = config.get("uuid")
+        if not embedded_uuid_value:
+            exceptions.append(
+                ValidationError(
+                    {file_name: "Embedded dashboard UUID is required when enabled"}
+                )
+            )
+            continue
+        if generate_new_uuid:
+            continue
+
+        embedded_uuid = UUID(str(embedded_uuid_value))
+        existing = (
+            db.session.query(EmbeddedDashboard)
+            .filter_by(uuid=embedded_uuid)
+            .one_or_none()
+        )
+        if not existing:
+            continue
+
+        existing_dashboard_uuid = (
+            str(existing.dashboard.uuid) if existing.dashboard else None
+        )
+        if existing_dashboard_uuid != str(config.get("dashboard_uuid")):
+            exceptions.append(
+                ValidationError(
+                    {
+                        file_name: (
+                            f"Embedded dashboard UUID {embedded_uuid} already exists "
+                            "on another dashboard. Use "
+                            "`generate_new_embedded_uuid=true` to generate a new UUID."
+                        )
+                    }
+                )
+            )

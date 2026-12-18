@@ -75,7 +75,7 @@ class ImportModelsCommand(BaseCommand):
         configs: dict[str, Any],
         overwrite: bool = False,
         contents: dict[str, Any] | None = None,
-    ) -> None:
+    ) -> Any:
         raise NotImplementedError("Subclasses MUST implement _import")
 
     @classmethod
@@ -83,15 +83,23 @@ class ImportModelsCommand(BaseCommand):
         return {str(model.uuid) for model in db.session.query(cls.dao.model_cls).all()}
 
     @transaction()
-    def run(self) -> None:
+    def run(self) -> Any:
         self.validate()
 
         try:
-            self._import(self._configs, self.overwrite, self.contents)
+            return self._import(
+                self._configs,
+                self.overwrite,
+                self.contents,
+                **self._get_import_options(),
+            )
         except CommandException:
             raise
         except Exception as ex:
             raise self.import_error() from ex
+
+    def _get_import_options(self) -> dict[str, Any]:
+        return {}
 
     def validate(self) -> None:  # noqa: F811
         exceptions: list[ValidationError] = []
@@ -117,6 +125,7 @@ class ImportModelsCommand(BaseCommand):
             self.encrypted_extra_secrets,
         )
         self._prevent_overwrite_existing_model(exceptions)
+        self._validate_configs(exceptions)
 
         if exceptions:
             detailed_errors = []
@@ -157,3 +166,6 @@ class ImportModelsCommand(BaseCommand):
                             }
                         )
                     )
+
+    def _validate_configs(self, exceptions: list[ValidationError]) -> None:
+        pass

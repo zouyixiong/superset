@@ -141,6 +141,19 @@ export type ImportResourceName =
   | 'saved_query'
   | 'theme';
 
+export interface EmbeddedDashboardUUIDChange {
+  dashboard_id: number;
+  uuid_old: string;
+  uuid_new: string;
+}
+
+export interface ImportResponse {
+  message?: string;
+  result?: {
+    embedded_uuid_changes?: EmbeddedDashboardUUIDChange[];
+  };
+}
+
 export interface Tag {
   changed_on_delta_humanized: string;
   changed_by: Owner;

@@ -81,6 +81,7 @@ class TestExportDashboardsCommand(SupersetTestCase):
         expected_paths = {
             "metadata.yaml",
             f"dashboards/World_Banks_Data_{example_dashboard.id}.yaml",
+            f"embedded_dashboards/{example_dashboard.uuid}.yaml",
             "databases/examples.yaml",
         }
         for chart in example_dashboard.slices:
@@ -261,6 +262,7 @@ class TestExportDashboardsCommand(SupersetTestCase):
         expected_paths = {
             "metadata.yaml",
             f"dashboards/COVID_Vaccine_Dashboard_{example_dashboard.id}.yaml",
+            f"embedded_dashboards/{example_dashboard.uuid}.yaml",
             "datasets/examples/covid_vaccines.yaml",  # referenced dataset needs to be exported  # noqa: E501
             "databases/examples.yaml",
         }
@@ -504,6 +506,7 @@ class TestExportDashboardsCommand(SupersetTestCase):
         expected_paths = {
             "metadata.yaml",
             f"dashboards/World_Banks_Data_{example_dashboard.id}.yaml",
+            f"embedded_dashboards/{example_dashboard.uuid}.yaml",
         }
         assert expected_paths == set(contents.keys())
 

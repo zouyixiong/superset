@@ -521,6 +521,14 @@ class ImportV1DashboardSchema(Schema):
     theme_id = fields.Integer(allow_none=True)
 
 
+class ImportV1EmbeddedDashboardSchema(Schema):
+    dashboard_uuid = fields.UUID(required=True)
+    enabled = fields.Boolean(required=False)
+    uuid = fields.UUID(allow_none=True)
+    allowed_domains = fields.List(fields.String(), required=True)
+    version = fields.String(required=True)
+
+
 class EmbeddedDashboardConfigSchema(Schema):
     allowed_domains = fields.List(fields.String(), required=True)
 

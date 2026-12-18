@@ -1101,6 +1101,20 @@ class DashboardRestApi(CustomTagsOptimizationMixin, BaseSupersetModelRestApi):
                     properties:
                       message:
                         type: string
+                      result:
+                        type: object
+                        properties:
+                          embedded_uuid_changes:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                dashboard_id:
+                                  type: integer
+                                uuid_old:
+                                  type: string
+                                uuid_new:
+                                  type: string
             401:
               $ref: '#/components/responses/401'
             403:
@@ -1862,6 +1876,11 @@ class DashboardRestApi(CustomTagsOptimizationMixin, BaseSupersetModelRestApi):
                     overwrite:
                       description: overwrite existing dashboards?
                       type: boolean
+                    generate_new_embedded_uuid:
+                      description: >-
+                        Generate new UUIDs when imported embedded dashboard
+                        UUIDs conflict with another dashboard.
+                      type: boolean
                     ssh_tunnel_passwords:
                       description: >-
                         JSON map of passwords for each ssh_tunnel associated to a
@@ -1924,6 +1943,9 @@ class DashboardRestApi(CustomTagsOptimizationMixin, BaseSupersetModelRestApi):
             else None
         )
         overwrite = request.form.get("overwrite") == "true"
+        generate_new_embedded_uuid = (
+            request.form.get("generate_new_embedded_uuid") == "true"
+        )
 
         ssh_tunnel_passwords = (
             json.loads(request.form["ssh_tunnel_passwords"])
@@ -1945,11 +1967,18 @@ class DashboardRestApi(CustomTagsOptimizationMixin, BaseSupersetModelRestApi):
             contents,
             passwords=passwords,
             overwrite=overwrite,
+            generate_new_embedded_uuid=generate_new_embedded_uuid,
             ssh_tunnel_passwords=ssh_tunnel_passwords,
             ssh_tunnel_private_keys=ssh_tunnel_private_keys,
             ssh_tunnel_priv_key_passwords=ssh_tunnel_priv_key_passwords,
         )
-        command.run()
+        embedded_uuid_changes = command.run()
+        if embedded_uuid_changes:
+            return self.response(
+                200,
+                message="OK",
+                result={"embedded_uuid_changes": embedded_uuid_changes},
+            )
         return self.response(200, message="OK")
 
     @expose("/<id_or_slug>/embedded", methods=("GET",))

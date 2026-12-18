@@ -21,6 +21,7 @@ import logging
 from typing import Any
 
 from marshmallow import Schema
+from marshmallow.exceptions import ValidationError
 from sqlalchemy.orm import Session  # noqa: F401
 from sqlalchemy.sql import delete, select
 
@@ -29,10 +30,13 @@ from superset.charts.schemas import ImportV1ChartSchema
 from superset.commands.chart.importers.v1.utils import import_chart
 from superset.commands.dashboard.exceptions import DashboardImportError
 from superset.commands.dashboard.importers.v1.utils import (
+    EmbeddedDashboardUUIDChange,
     find_chart_uuids,
     find_native_filter_datasets,
     import_dashboard,
+    import_embedded_dashboard,
     update_id_refs,
+    validate_embedded_dashboard_configs,
 )
 from superset.commands.database.importers.v1.utils import import_database
 from superset.commands.dataset.importers.v1.utils import import_dataset
@@ -41,7 +45,10 @@ from superset.commands.importers.v1.utils import import_tag
 from superset.commands.theme.import_themes import import_theme
 from superset.commands.utils import update_chart_config_dataset
 from superset.daos.dashboard import DashboardDAO
-from superset.dashboards.schemas import ImportV1DashboardSchema
+from superset.dashboards.schemas import (
+    ImportV1DashboardSchema,
+    ImportV1EmbeddedDashboardSchema,
+)
 from superset.databases.schemas import ImportV1DatabaseSchema
 from superset.datasets.schemas import ImportV1DatasetSchema
 from superset.extensions import feature_flag_manager
@@ -63,9 +70,28 @@ class ImportDashboardsCommand(ImportModelsCommand):
         "dashboards/": ImportV1DashboardSchema(),
         "datasets/": ImportV1DatasetSchema(),
         "databases/": ImportV1DatabaseSchema(),
+        "embedded_dashboards/": ImportV1EmbeddedDashboardSchema(),
         "themes/": ImportV1ThemeSchema(),
     }
     import_error = DashboardImportError
+
+    def __init__(self, contents: dict[str, str], *args: Any, **kwargs: Any) -> None:
+        super().__init__(contents, *args, **kwargs)
+        self.generate_new_embedded_uuid = bool(
+            kwargs.get("generate_new_embedded_uuid", False)
+        )
+
+    def _get_import_options(self) -> dict[str, Any]:
+        return {
+            "generate_new_embedded_uuid": self.generate_new_embedded_uuid,
+        }
+
+    def _validate_configs(self, exceptions: list[ValidationError]) -> None:
+        validate_embedded_dashboard_configs(
+            self._configs,
+            self.generate_new_embedded_uuid,
+            exceptions,
+        )
 
     # TODO (betodealmeida): refactor to use code from other commands
     # pylint: disable=too-many-branches, too-many-locals, too-many-statements
@@ -75,8 +101,11 @@ class ImportDashboardsCommand(ImportModelsCommand):
         configs: dict[str, Any],
         overwrite: bool = False,
         contents: dict[str, Any] | None = None,
-    ) -> None:
+        generate_new_embedded_uuid: bool = False,
+        uuid_changes: list[EmbeddedDashboardUUIDChange] | None = None,
+    ) -> list[EmbeddedDashboardUUIDChange]:
         contents = {} if contents is None else contents
+        embedded_uuid_changes = uuid_changes if uuid_changes is not None else []
         # discover charts, datasets, and themes associated with dashboards
         chart_uuids: set[str] = set()
         dataset_uuids: set[str] = set()
@@ -166,6 +195,12 @@ class ImportDashboardsCommand(ImportModelsCommand):
                 ).fetchall()
             )
 
+        embedded_dashboard_configs = {
+            str(config["dashboard_uuid"]): config
+            for file_name, config in configs.items()
+            if file_name.startswith("embedded_dashboards/")
+        }
+
         # import dashboards
         dashboards: list[Dashboard] = []
         dashboard_chart_ids: list[tuple[int, int]] = []
@@ -182,6 +217,15 @@ class ImportDashboardsCommand(ImportModelsCommand):
                     del config["theme_uuid"]
                 dashboard = import_dashboard(config, overwrite=overwrite)
                 dashboards.append(dashboard)
+
+                embedded_config = embedded_dashboard_configs.get(str(dashboard.uuid))
+                if embedded_config:
+                    import_embedded_dashboard(
+                        embedded_config,
+                        dashboard,
+                        generate_new_uuid=generate_new_embedded_uuid,
+                        uuid_changes=embedded_uuid_changes,
+                    )
 
                 # When overwriting, first delete all existing chart relationships
                 # so the dashboard is replaced rather than merged
@@ -231,3 +275,5 @@ class ImportDashboardsCommand(ImportModelsCommand):
         for chart in charts:
             if chart.viz_type == "filter_box":
                 db.session.delete(chart)
+
+        return embedded_uuid_changes

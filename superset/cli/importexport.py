@@ -140,7 +140,17 @@ def export_datasources(datasource_file: Optional[str] = None) -> None:
     required=True,
     help="Specify the user name to assign dashboards to",
 )
-def import_dashboards(path: str, username: Optional[str]) -> None:
+@click.option(
+    "--generate-new-embedded-uuid",
+    is_flag=True,
+    default=False,
+    help="Generate new UUIDs when embedded dashboard UUIDs conflict",
+)
+def import_dashboards(
+    path: str,
+    username: Optional[str],
+    generate_new_embedded_uuid: bool,
+) -> None:
     """Import dashboards from ZIP file"""
     # pylint: disable=import-outside-toplevel
     from superset.commands.dashboard.importers.dispatcher import ImportDashboardsCommand
@@ -155,7 +165,10 @@ def import_dashboards(path: str, username: Optional[str]) -> None:
         with open(path) as file:
             contents = {path: file.read()}
     try:
-        ImportDashboardsCommand(contents, overwrite=True).run()
+        command_kwargs: dict[str, bool] = {"overwrite": True}
+        if generate_new_embedded_uuid:
+            command_kwargs["generate_new_embedded_uuid"] = True
+        ImportDashboardsCommand(contents, **command_kwargs).run()
     except Exception:  # pylint: disable=broad-except
         logger.exception(
             "There was an error when importing the dashboards(s), please check "

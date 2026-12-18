@@ -3982,6 +3982,9 @@ msgstr "看板"
 msgid "Dashboard Filter"
 msgstr "看板"
 
+msgid "Dashboard ID"
+msgstr "看板 ID"
+
 #, fuzzy
 msgid "Dashboard Id"
 msgstr "看板"
@@ -4996,6 +4999,9 @@ msgstr "主域"
 #, fuzzy
 msgid "Don't refresh"
 msgstr "已刷新数据"
+
+msgid "Done"
+msgstr "完成"
 
 msgid "Donut"
 msgstr "圆环圈"
@@ -6571,6 +6577,9 @@ msgstr "附加信息"
 msgid "General settings"
 msgstr "GeoJSON设置"
 
+msgid "Generate new UUID on embedded dashboard conflict"
+msgstr "嵌入看板 UUID 冲突时生成新 UUID"
+
 msgid "Generating link, please wait.."
 msgstr "生成链接，请稍等..."
 
@@ -6940,6 +6949,9 @@ msgstr "导入数据集"
 
 msgid "Import queries"
 msgstr "导入查询"
+
+msgid "Import result"
+msgstr "导入结果"
 
 msgid "Import saved query failed for an unknown reason."
 msgstr "由于未知原因，导入保存的查询失败。"
@@ -8524,6 +8536,9 @@ msgstr "新建选项卡 (Ctrl + q)"
 msgid "New tab (Ctrl + t)"
 msgstr "新建选项卡 (Ctrl + t)"
 
+msgid "New UUID"
+msgstr "新 UUID"
+
 msgid "Next"
 msgstr "下一个"
 
@@ -8969,6 +8984,9 @@ msgstr "十月"
 
 msgid "Offline"
 msgstr "离线"
+
+msgid "Old UUID"
+msgstr "旧 UUID"
 
 msgid "On Grace"
 msgstr "在宽限期内"
@@ -12825,6 +12843,9 @@ msgstr ""
 msgid "The exponent to compute all sizes from. \"EXP\" only"
 msgstr ""
 
+msgid "The exported UUID is preserved when there is no conflict"
+msgstr "没有冲突时保留导出的 UUID"
+
 #, fuzzy, python-format
 msgid "The extension %(id)s could not be loaded."
 msgstr "这个查询无法被加载"
@@ -12837,6 +12858,9 @@ msgstr ""
 
 msgid "The feature property to use for point labels"
 msgstr ""
+
+msgid "The following embedded dashboard UUIDs were regenerated due to conflicts"
+msgstr "因冲突已重新生成以下嵌入看板 UUID"
 
 #, python-format
 msgid ""

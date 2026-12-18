@@ -3640,6 +3640,9 @@ msgstr ""
 msgid "Dashboard Filter"
 msgstr ""
 
+msgid "Dashboard ID"
+msgstr ""
+
 msgid "Dashboard Id"
 msgstr ""
 
@@ -4568,6 +4571,9 @@ msgid "Domain"
 msgstr ""
 
 msgid "Don't refresh"
+msgstr ""
+
+msgid "Done"
 msgstr ""
 
 msgid "Donut"
@@ -5984,6 +5990,9 @@ msgstr ""
 msgid "General settings"
 msgstr ""
 
+msgid "Generate new UUID on embedded dashboard conflict"
+msgstr ""
+
 msgid "Generating link, please wait.."
 msgstr ""
 
@@ -6313,6 +6322,9 @@ msgid "Import datasets"
 msgstr ""
 
 msgid "Import queries"
+msgstr ""
+
+msgid "Import result"
 msgstr ""
 
 msgid "Import saved query failed for an unknown reason."
@@ -7743,6 +7755,9 @@ msgstr ""
 msgid "New tab (Ctrl + t)"
 msgstr ""
 
+msgid "New UUID"
+msgstr ""
+
 msgid "Next"
 msgstr ""
 
@@ -8133,6 +8148,9 @@ msgid "October"
 msgstr ""
 
 msgid "Offline"
+msgstr ""
+
+msgid "Old UUID"
 msgstr ""
 
 msgid "On Grace"
@@ -11621,6 +11639,9 @@ msgstr ""
 msgid "The exponent to compute all sizes from. \"EXP\" only"
 msgstr ""
 
+msgid "The exported UUID is preserved when there is no conflict"
+msgstr ""
+
 #, python-format
 msgid "The extension %(id)s could not be loaded."
 msgstr ""
@@ -11632,6 +11653,9 @@ msgid ""
 msgstr ""
 
 msgid "The feature property to use for point labels"
+msgstr ""
+
+msgid "The following embedded dashboard UUIDs were regenerated due to conflicts"
 msgstr ""
 
 #, python-format

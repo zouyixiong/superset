@@ -84,6 +84,7 @@ def test_import_assets(
     }
 
     ImportAssetsCommand = mocker.patch("superset.importexport.api.ImportAssetsCommand")  # noqa: N806
+    ImportAssetsCommand.return_value.run.return_value = []
 
     root = Path("assets_export")
     buf = BytesIO()
@@ -109,7 +110,70 @@ def test_import_assets(
     ImportAssetsCommand.assert_called_with(
         mocked_contents,
         sparse=False,
+        generate_new_embedded_uuid=False,
         passwords=passwords,
+        ssh_tunnel_passwords=None,
+        ssh_tunnel_private_keys=None,
+        ssh_tunnel_priv_key_passwords=None,
+        encrypted_extra_secrets=None,
+    )
+
+
+def test_import_assets_returns_embedded_uuid_changes(
+    mocker: MockerFixture,
+    client: Any,
+    full_api_access: None,
+) -> None:
+    mocked_contents = {
+        "metadata.yaml": (
+            "version: 1.0.0\ntype: assets\ntimestamp: '2022-01-01T00:00:00+00:00'\n"
+        ),
+        "embedded_dashboards/example.yaml": (
+            "dashboard_uuid: 00000000-0000-0000-0000-000000000001\n"
+            "enabled: true\n"
+            "uuid: 00000000-0000-0000-0000-000000000002\n"
+            "allowed_domains: []\n"
+            "version: 1.0.0\n"
+        ),
+    }
+    changes = [
+        {
+            "dashboard_id": 7,
+            "uuid_old": "00000000-0000-0000-0000-000000000002",
+            "uuid_new": "00000000-0000-0000-0000-000000000003",
+        }
+    ]
+
+    ImportAssetsCommand = mocker.patch("superset.importexport.api.ImportAssetsCommand")  # noqa: N806
+    ImportAssetsCommand.return_value.run.return_value = changes
+
+    root = Path("assets_export")
+    buf = BytesIO()
+    with ZipFile(buf, "w") as bundle:
+        for path, contents in mocked_contents.items():
+            with bundle.open(str(root / path), "w") as fp:
+                fp.write(contents.encode())
+    buf.seek(0)
+
+    response = client.post(
+        "/api/v1/assets/import/",
+        data={
+            "bundle": (buf, "assets_export.zip"),
+            "generate_new_embedded_uuid": "true",
+        },
+        content_type="multipart/form-data",
+    )
+
+    assert response.status_code == 200
+    assert response.json == {
+        "message": "OK",
+        "result": {"embedded_uuid_changes": changes},
+    }
+    ImportAssetsCommand.assert_called_with(
+        mocked_contents,
+        sparse=False,
+        generate_new_embedded_uuid=True,
+        passwords=None,
         ssh_tunnel_passwords=None,
         ssh_tunnel_private_keys=None,
         ssh_tunnel_priv_key_passwords=None,
@@ -133,6 +197,7 @@ def test_import_assets_with_encrypted_extra_secrets(
     }
 
     ImportAssetsCommand = mocker.patch("superset.importexport.api.ImportAssetsCommand")  # noqa: N806
+    ImportAssetsCommand.return_value.run.return_value = []
 
     root = Path("assets_export")
     buf = BytesIO()
@@ -160,6 +225,7 @@ def test_import_assets_with_encrypted_extra_secrets(
     ImportAssetsCommand.assert_called_with(
         mocked_contents,
         sparse=False,
+        generate_new_embedded_uuid=False,
         passwords=None,
         ssh_tunnel_passwords=None,
         ssh_tunnel_private_keys=None,

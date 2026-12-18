@@ -25,8 +25,15 @@ import {
   type UploadChangeParam,
   type UploadFile,
 } from '@superset-ui/core/components/Upload';
-import { Button, Input, Modal } from '@superset-ui/core/components';
+import {
+  Button,
+  Checkbox,
+  Input,
+  List,
+  Modal,
+} from '@superset-ui/core/components';
 import { ModalTitleWithIcon } from 'src/components/ModalTitleWithIcon';
+import type { EmbeddedDashboardUUIDChange } from 'src/views/CRUD/types';
 import { ImportErrorAlert } from './ImportErrorAlert';
 import type { ImportModelsModalProps } from './types';
 
@@ -89,6 +96,11 @@ export const ImportModal: FunctionComponent<ImportModelsModalProps> = ({
   const [fileList, setFileList] = useState<UploadFile[]>([]);
   const [importingModel, setImportingModel] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string>();
+  const [generateNewEmbeddedUuid, setGenerateNewEmbeddedUuid] =
+    useState<boolean>(false);
+  const [embeddedUuidChanges, setEmbeddedUuidChanges] = useState<
+    EmbeddedDashboardUUIDChange[]
+  >([]);
   const [sshTunnelPasswords, setSSHTunnelPasswords] = useState<
     Record<string, string>
   >({});
@@ -108,6 +120,8 @@ export const ImportModal: FunctionComponent<ImportModelsModalProps> = ({
     setNeedsOverwriteConfirm(false);
     setConfirmedOverwrite(false);
     setImportingModel(false);
+    setGenerateNewEmbeddedUuid(false);
+    setEmbeddedUuidChanges([]);
     setErrorMessage('');
     setSSHTunnelPasswordFields([]);
     setSSHTunnelPrivateKeyFields([]);
@@ -178,10 +192,19 @@ export const ImportModal: FunctionComponent<ImportModelsModalProps> = ({
   }, [encryptedExtraFieldsNeeded, setEncryptedExtraFields]);
 
   // Functions
+  const finalizeImport = () => {
+    clearModal();
+    onModelImport();
+  };
+
   const hide = () => {
     setIsHidden(true);
-    onHide();
     clearModal();
+    if (embeddedUuidChanges.length > 0) {
+      onModelImport();
+      return;
+    }
+    onHide();
   };
 
   const onUpload = () => {
@@ -198,12 +221,31 @@ export const ImportModal: FunctionComponent<ImportModelsModalProps> = ({
       sshTunnelPrivateKeyPasswords,
       encryptedExtraSecrets,
       confirmedOverwrite,
+      generateNewEmbeddedUuid,
     ).then(result => {
-      if (result) {
-        clearModal();
-        onModelImport();
+      if (!result) {
+        return;
       }
+      const changes =
+        typeof result === 'object'
+          ? (result.result?.embedded_uuid_changes ?? [])
+          : [];
+      if (changes.length > 0) {
+        setEmbeddedUuidChanges(changes);
+        setImportingModel(false);
+        return;
+      }
+      clearModal();
+      onModelImport();
     });
+  };
+
+  const handlePrimaryAction = () => {
+    if (embeddedUuidChanges.length > 0) {
+      finalizeImport();
+      return;
+    }
+    onUpload();
   };
 
   const changeFile = (info: UploadChangeParam) => {
@@ -398,53 +440,136 @@ export const ImportModal: FunctionComponent<ImportModelsModalProps> = ({
     setIsHidden(false);
   }
 
+  const hasEmbeddedUuidChanges = embeddedUuidChanges.length > 0;
+
   return (
     <Modal
       name="model"
       className="import-model-modal"
       disablePrimaryButton={
-        fileList.length === 0 ||
-        (needsOverwriteConfirm && !confirmedOverwrite) ||
-        importingModel
+        !hasEmbeddedUuidChanges &&
+        (fileList.length === 0 ||
+          (needsOverwriteConfirm && !confirmedOverwrite) ||
+          importingModel)
       }
-      onHandledPrimaryAction={onUpload}
+      onHandledPrimaryAction={handlePrimaryAction}
       onHide={hide}
-      primaryButtonName={needsOverwriteConfirm ? t('Overwrite') : t('Import')}
-      primaryButtonStyle={needsOverwriteConfirm ? 'danger' : 'primary'}
+      footer={
+        hasEmbeddedUuidChanges ? (
+          <>
+            <Button
+              cta
+              buttonStyle="primary"
+              data-test="modal-confirm-button"
+              onClick={finalizeImport}
+            >
+              {t('Done')}
+            </Button>
+          </>
+        ) : undefined
+      }
+      primaryButtonName={
+        hasEmbeddedUuidChanges
+          ? t('Done')
+          : needsOverwriteConfirm
+            ? t('Overwrite')
+            : t('Import')
+      }
+      primaryButtonStyle={
+        hasEmbeddedUuidChanges
+          ? 'primary'
+          : needsOverwriteConfirm
+            ? 'danger'
+            : 'primary'
+      }
       width="750px"
       show={show}
-      title={<ModalTitleWithIcon title={t('Import %s', resourceLabel)} />}
-    >
-      <StyledContainer>
-        <Upload
-          name="modelFile"
-          id="modelFile"
-          data-test="model-file-input"
-          accept=".yaml,.json,.yml,.zip"
-          fileList={fileList}
-          onChange={changeFile}
-          onRemove={removeFile}
-          // upload is handled by hook
-          customRequest={() => {}}
-          disabled={importingModel}
-        >
-          <Button loading={importingModel}>{t('Select file')}</Button>
-        </Upload>
-      </StyledContainer>
-      {errorMessage && (
-        <ImportErrorAlert
-          errorMessage={errorMessage}
-          showDbInstallInstructions={
-            passwordFields.length > 0 ||
-            sshTunnelPasswordFields.length > 0 ||
-            sshTunnelPrivateKeyFields.length > 0 ||
-            sshTunnelPrivateKeyPasswordFields.length > 0 ||
-            encryptedExtraFields.length > 0
+      title={
+        <ModalTitleWithIcon
+          title={
+            hasEmbeddedUuidChanges
+              ? t('Import result')
+              : t('Import %s', resourceLabel)
           }
         />
+      }
+    >
+      {hasEmbeddedUuidChanges ? (
+        <StyledContainer>
+          <HelperMessage>
+            {t(
+              'The following embedded dashboard UUIDs were regenerated due to conflicts',
+            )}
+          </HelperMessage>
+          <List
+            dataSource={embeddedUuidChanges}
+            renderItem={change => (
+              <List.Item key={`${change.dashboard_id}-${change.uuid_old}`}>
+                <div data-test="embedded-uuid-change">
+                  <div>
+                    {t('Dashboard ID')}: {change.dashboard_id}
+                  </div>
+                  <div>
+                    {t('Old UUID')}: <code>{change.uuid_old}</code>
+                  </div>
+                  <div>
+                    {t('New UUID')}: <code>{change.uuid_new}</code>
+                  </div>
+                </div>
+              </List.Item>
+            )}
+          />
+        </StyledContainer>
+      ) : (
+        <>
+          <StyledContainer>
+            <Upload
+              name="modelFile"
+              id="modelFile"
+              data-test="model-file-input"
+              accept=".yaml,.json,.yml,.zip"
+              fileList={fileList}
+              onChange={changeFile}
+              onRemove={removeFile}
+              // upload is handled by hook
+              customRequest={() => {}}
+              disabled={importingModel}
+            >
+              <Button loading={importingModel}>{t('Select file')}</Button>
+            </Upload>
+          </StyledContainer>
+          {resourceName === 'dashboard' && (
+            <StyledContainer>
+              <Checkbox
+                data-test="generate-new-embedded-uuid"
+                checked={generateNewEmbeddedUuid}
+                onChange={event =>
+                  setGenerateNewEmbeddedUuid(event.target.checked)
+                }
+              >
+                {t('Generate new UUID on embedded dashboard conflict')}
+              </Checkbox>
+              <HelperMessage>
+                {t('The exported UUID is preserved when there is no conflict')}
+              </HelperMessage>
+            </StyledContainer>
+          )}
+          {errorMessage && (
+            <ImportErrorAlert
+              errorMessage={errorMessage}
+              showDbInstallInstructions={
+                passwordFields.length > 0 ||
+                sshTunnelPasswordFields.length > 0 ||
+                sshTunnelPrivateKeyFields.length > 0 ||
+                sshTunnelPrivateKeyPasswordFields.length > 0 ||
+                encryptedExtraFields.length > 0
+              }
+            />
+          )}
+          {renderPasswordFields()}
+          {renderOverwriteConfirmation()}
+        </>
       )}
-      {renderPasswordFields()}
-      {renderOverwriteConfirmation()}
     </Modal>
   );
 };

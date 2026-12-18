@@ -15,9 +15,14 @@
 # specific language governing permissions and limitations
 # under the License.
 
+from io import BytesIO
+from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock
+from zipfile import ZipFile
 
 import pytest
+from pytest_mock import MockerFixture
 
 from superset.dashboards.schemas import DashboardGetResponseSchema
 
@@ -97,3 +102,65 @@ def test_data_key_mapping_logic() -> None:
     # fields without data_key map to themselves
     assert key_to_name["id"] == "id"
     assert key_to_name["thumbnail_url"] == "thumbnail_url"
+
+
+def test_import_dashboard_returns_embedded_uuid_changes(
+    mocker: MockerFixture,
+    client: Any,
+    full_api_access: None,
+) -> None:
+    mocked_contents = {
+        "metadata.yaml": (
+            "version: 1.0.0\ntype: Dashboard\ntimestamp: '2022-01-01T00:00:00+00:00'\n"
+        ),
+        "embedded_dashboards/example.yaml": (
+            "dashboard_uuid: 00000000-0000-0000-0000-000000000001\n"
+            "enabled: true\n"
+            "uuid: 00000000-0000-0000-0000-000000000002\n"
+            "allowed_domains: []\n"
+            "version: 1.0.0\n"
+        ),
+    }
+    changes = [
+        {
+            "dashboard_id": 7,
+            "uuid_old": "00000000-0000-0000-0000-000000000002",
+            "uuid_new": "00000000-0000-0000-0000-000000000003",
+        }
+    ]
+    ImportDashboardsCommand = mocker.patch(  # noqa: N806
+        "superset.dashboards.api.ImportDashboardsCommand"
+    )
+    ImportDashboardsCommand.return_value.run.return_value = changes
+
+    root = Path("dashboard_export")
+    buf = BytesIO()
+    with ZipFile(buf, "w") as bundle:
+        for path, contents in mocked_contents.items():
+            with bundle.open(str(root / path), "w") as fp:
+                fp.write(contents.encode())
+    buf.seek(0)
+
+    response = client.post(
+        "/api/v1/dashboard/import/",
+        data={
+            "formData": (buf, "dashboard_export.zip"),
+            "generate_new_embedded_uuid": "true",
+        },
+        content_type="multipart/form-data",
+    )
+
+    assert response.status_code == 200
+    assert response.json == {
+        "message": "OK",
+        "result": {"embedded_uuid_changes": changes},
+    }
+    ImportDashboardsCommand.assert_called_with(
+        mocked_contents,
+        passwords=None,
+        overwrite=False,
+        generate_new_embedded_uuid=True,
+        ssh_tunnel_passwords=None,
+        ssh_tunnel_private_keys=None,
+        ssh_tunnel_priv_key_passwords=None,
+    )

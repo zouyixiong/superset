@@ -48,14 +48,14 @@ class ImportDashboardsCommand(BaseCommand):
         self.args = args
         self.kwargs = kwargs
 
-    def run(self) -> None:
+    def run(self) -> list[dict[str, Any]]:
         # iterate over all commands until we find a version that can
         # handle the contents
         for version in command_versions:
             command = version(self.contents, *self.args, **self.kwargs)
             try:
-                command.run()
-                return
+                result = command.run()
+                return result if isinstance(result, list) else []
             except IncorrectVersionError:
                 logger.debug("File not handled by command, skipping")
             except (CommandInvalidError, ValidationError):

@@ -18,7 +18,12 @@
  */
 import thunk from 'redux-thunk';
 import configureStore from 'redux-mock-store';
-import { fireEvent, render, waitFor } from 'spec/helpers/testing-library';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from 'spec/helpers/testing-library';
 import fetchMock from 'fetch-mock';
 import { ImportResourceName } from 'src/views/CRUD/types';
 import type { ImportModelsModalProps } from './types';
@@ -28,7 +33,10 @@ const mockStore = configureStore([thunk]);
 const store = mockStore({});
 
 const DATABASE_IMPORT_URL = 'glob:*/api/v1/database/import/';
+const DASHBOARD_IMPORT_URL = 'glob:*/api/v1/dashboard/import/';
+let dashboardImportResponse: Record<string, unknown> = { result: 'OK' };
 fetchMock.post(DATABASE_IMPORT_URL, { result: 'OK' });
+fetchMock.post(DASHBOARD_IMPORT_URL, () => dashboardImportResponse);
 
 const requiredProps = {
   resourceName: 'database' as ImportResourceName,
@@ -44,6 +52,7 @@ const requiredProps = {
 
 afterEach(() => {
   fetchMock.clearHistory();
+  dashboardImportResponse = { result: 'OK' };
   jest.clearAllMocks();
 });
 
@@ -73,6 +82,27 @@ test('renders a file input field', () => {
 test('should render the close, file, import and cancel buttons', () => {
   setup();
   expect(document.querySelectorAll('button')).toHaveLength(4);
+});
+
+test('should not render embedded UUID option for database imports', () => {
+  const { queryByRole } = setup();
+  expect(
+    queryByRole('checkbox', {
+      name: 'Generate new UUID on embedded dashboard conflict',
+    }),
+  ).not.toBeInTheDocument();
+});
+
+test('should render embedded UUID option for dashboard imports', () => {
+  const { getByRole, getByText } = setup({ resourceName: 'dashboard' });
+  expect(
+    getByRole('checkbox', {
+      name: 'Generate new UUID on embedded dashboard conflict',
+    }),
+  ).toBeInTheDocument();
+  expect(
+    getByText('The exported UUID is preserved when there is no conflict'),
+  ).toBeInTheDocument();
 });
 
 test('should render the import button initially disabled', () => {
@@ -113,6 +143,78 @@ test('should POST with request header `Accept: application/json`', async () => {
     accept: 'application/json',
     'x-csrftoken': '1234',
   });
+});
+
+test('should send generate_new_embedded_uuid for dashboard imports when selected', async () => {
+  const file = new File([new ArrayBuffer(1)], 'model_export.zip');
+  const { getByTestId, getByRole } = setup({ resourceName: 'dashboard' });
+  await waitFor(() =>
+    fireEvent.change(getByTestId('model-file-input'), {
+      target: {
+        files: [file],
+      },
+    }),
+  );
+  fireEvent.click(
+    getByRole('checkbox', {
+      name: 'Generate new UUID on embedded dashboard conflict',
+    }),
+  );
+  fireEvent.click(getByRole('button', { name: 'Import' }));
+  await waitFor(() =>
+    expect(fetchMock.callHistory.calls(DASHBOARD_IMPORT_URL)).toHaveLength(1),
+  );
+  const body = fetchMock.callHistory.calls(DASHBOARD_IMPORT_URL)[0].options
+    ?.body as FormData;
+  expect(body.get('generate_new_embedded_uuid')).toBe('true');
+});
+
+test('should show embedded UUID changes after dashboard import', async () => {
+  const onModelImport = jest.fn();
+  dashboardImportResponse = {
+    message: 'OK',
+    result: {
+      embedded_uuid_changes: [
+        {
+          dashboard_id: 7,
+          uuid_old: '00000000-0000-0000-0000-000000000002',
+          uuid_new: '00000000-0000-0000-0000-000000000003',
+        },
+      ],
+    },
+  };
+  const file = new File([new ArrayBuffer(1)], 'model_export.zip');
+  const { getByTestId, getByRole } = setup({
+    resourceName: 'dashboard',
+    onModelImport,
+  });
+  await waitFor(() =>
+    fireEvent.change(getByTestId('model-file-input'), {
+      target: {
+        files: [file],
+      },
+    }),
+  );
+
+  fireEvent.click(getByRole('button', { name: 'Import' }));
+
+  expect(await screen.findByText('Import result')).toBeInTheDocument();
+  const changeItems = screen.getAllByTestId('embedded-uuid-change');
+  expect(changeItems).toHaveLength(1);
+  expect(changeItems[0]).toHaveTextContent('Dashboard ID: 7');
+  expect(changeItems[0]).toHaveTextContent(
+    '00000000-0000-0000-0000-000000000002',
+  );
+  expect(changeItems[0]).toHaveTextContent(
+    '00000000-0000-0000-0000-000000000003',
+  );
+  expect(onModelImport).not.toHaveBeenCalled();
+  expect(
+    screen.queryByRole('button', { name: 'Cancel' }),
+  ).not.toBeInTheDocument();
+
+  fireEvent.click(getByRole('button', { name: 'Done' }));
+  expect(onModelImport).toHaveBeenCalledTimes(1);
 });
 
 test('should render password fields when needed for import', () => {

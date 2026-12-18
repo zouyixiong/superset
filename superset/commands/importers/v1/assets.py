@@ -14,7 +14,6 @@
 # KIND, either express or implied.  See the License for the
 # specific language governing permissions and limitations
 # under the License.
-from functools import partial
 from typing import Any, Optional
 
 from marshmallow import Schema
@@ -26,13 +25,20 @@ from superset.charts.schemas import ImportV1ChartSchema
 from superset.commands.base import BaseCommand
 from superset.commands.chart.importers.v1.utils import import_chart
 from superset.commands.dashboard.importers.v1.utils import (
+    EmbeddedDashboardUUIDChange,
     find_chart_uuids,
     import_dashboard,
+    import_embedded_dashboard,
     update_id_refs,
+    validate_embedded_dashboard_configs,
 )
 from superset.commands.database.importers.v1.utils import import_database
 from superset.commands.dataset.importers.v1.utils import import_dataset
-from superset.commands.exceptions import CommandInvalidError, ImportFailedError
+from superset.commands.exceptions import (
+    CommandException,
+    CommandInvalidError,
+    ImportFailedError,
+)
 from superset.commands.importers.v1.utils import (
     get_resource_mappings_batched,
     load_configs,
@@ -42,7 +48,10 @@ from superset.commands.importers.v1.utils import (
 from superset.commands.query.importers.v1.utils import import_saved_query
 from superset.commands.utils import update_chart_config_dataset
 from superset.connectors.sqla.models import SqlaTable
-from superset.dashboards.schemas import ImportV1DashboardSchema
+from superset.dashboards.schemas import (
+    ImportV1DashboardSchema,
+    ImportV1EmbeddedDashboardSchema,
+)
 from superset.databases.schemas import ImportV1DatabaseSchema
 from superset.datasets.schemas import ImportV1DatasetSchema
 from superset.migrations.shared.native_filters import migrate_dashboard
@@ -50,7 +59,13 @@ from superset.models.core import Database
 from superset.models.dashboard import dashboard_slices
 from superset.models.slice import Slice
 from superset.queries.saved_queries.schemas import ImportV1SavedQuerySchema
-from superset.utils.decorators import on_error, transaction
+from superset.utils.decorators import transaction
+
+
+def _handle_import_error(ex: Exception) -> None:
+    if isinstance(ex, CommandException):
+        raise ex
+    raise ImportFailedError() from ex
 
 
 class ImportAssetsCommand(BaseCommand):
@@ -66,6 +81,7 @@ class ImportAssetsCommand(BaseCommand):
         "dashboards/": ImportV1DashboardSchema(),
         "datasets/": ImportV1DatasetSchema(),
         "databases/": ImportV1DatabaseSchema(),
+        "embedded_dashboards/": ImportV1EmbeddedDashboardSchema(),
         "queries/": ImportV1SavedQuerySchema(),
     }
 
@@ -87,10 +103,19 @@ class ImportAssetsCommand(BaseCommand):
         )
         self._configs: dict[str, Any] = {}
         self.sparse = kwargs.get("sparse", False)
+        self.generate_new_embedded_uuid = bool(
+            kwargs.get("generate_new_embedded_uuid", False)
+        )
 
     # pylint: disable=too-many-locals
     @staticmethod
-    def _import(configs: dict[str, Any], sparse: bool = False) -> None:  # noqa: C901
+    def _import(  # noqa: C901
+        configs: dict[str, Any],
+        sparse: bool = False,
+        generate_new_embedded_uuid: bool = False,
+        uuid_changes: list[EmbeddedDashboardUUIDChange] | None = None,
+    ) -> list[EmbeddedDashboardUUIDChange]:
+        embedded_uuid_changes = uuid_changes if uuid_changes is not None else []
         # import databases first
         database_ids: dict[str, int] = {}
         dataset_info: dict[str, dict[str, Any]] = {}
@@ -106,6 +131,12 @@ class ImportAssetsCommand(BaseCommand):
                     "datasource_name": x.datasource_name,
                 },
             )
+
+        embedded_dashboard_configs = {
+            str(config["dashboard_uuid"]): config
+            for file_name, config in configs.items()
+            if file_name.startswith("embedded_dashboards/")
+        }
 
         for file_name, config in configs.items():
             if file_name.startswith("databases/"):
@@ -145,6 +176,15 @@ class ImportAssetsCommand(BaseCommand):
                 config = update_id_refs(config, chart_ids, dataset_info)
                 dashboard = import_dashboard(config, overwrite=True)
 
+                embedded_config = embedded_dashboard_configs.get(str(dashboard.uuid))
+                if embedded_config:
+                    import_embedded_dashboard(
+                        embedded_config,
+                        dashboard,
+                        generate_new_uuid=generate_new_embedded_uuid,
+                        uuid_changes=embedded_uuid_changes,
+                    )
+
                 # set ref in the dashboard_slices table
                 dashboard_chart_ids: list[dict[str, int]] = []
                 for uuid in find_chart_uuids(config["position"]):
@@ -172,16 +212,16 @@ class ImportAssetsCommand(BaseCommand):
             if chart.viz_type == "filter_box":
                 db.session.delete(chart)
 
-    @transaction(
-        on_error=partial(
-            on_error,
-            catches=(Exception,),
-            reraise=ImportFailedError,
-        )
-    )
-    def run(self) -> None:
+        return embedded_uuid_changes
+
+    @transaction(on_error=_handle_import_error)
+    def run(self) -> list[EmbeddedDashboardUUIDChange]:
         self.validate()
-        self._import(self._configs, self.sparse)
+        return self._import(
+            self._configs,
+            self.sparse,
+            generate_new_embedded_uuid=self.generate_new_embedded_uuid,
+        )
 
     def validate(self) -> None:
         exceptions: list[ValidationError] = []
@@ -203,6 +243,11 @@ class ImportAssetsCommand(BaseCommand):
             self.ssh_tunnel_private_keys,
             self.ssh_tunnel_priv_key_passwords,
             self.encrypted_extra_secrets,
+        )
+        validate_embedded_dashboard_configs(
+            self._configs,
+            self.generate_new_embedded_uuid,
+            exceptions,
         )
 
         if exceptions:
